@@ -1,16 +1,16 @@
 import { COL, calc, slotOf, type Calc, type Cat, type Day, type Look, type Period } from '../shared/logic'
 import { ITEMS } from '../shared/logic'
+import { isDark as dark } from './theme'
 import { pattern } from '../shared/patterns'
 
 export const CREAM = '#fff8ef', GOLD = '#ffd34d'
 export const itemColor = (id: string) => ITEMS.find(i => i.id === id)?.color ?? '#1f2f66'
-const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches }
 /** In dark mode the base wool is lifted so it stays visible on a dark ground. */
 export function baseColor(id: string) {
   const c = itemColor(id)
   if (!dark()) return c
   const n = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
-  return `rgb(${n.map(v => Math.min(255, Math.round(v * 1.25 + 36))).join(',')})`
+  return `rgb(${n.map(v => Math.min(255, Math.round(v * 1.12 + 20))).join(',')})`
 }
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
 const inkColor = () => getComputedStyle(document.body).color
@@ -70,7 +70,7 @@ export function paintScarf(cv: HTMLCanvasElement, p: Period, C: Calc, o: PaintOp
     g.beginPath(); g.arc(X + c * w + w / 2, chart - a * dh + r * h + h / 2, on ? w * .32 : w * .1, 0, 7); g.fill()
   }
   g.globalAlpha = 1
-  g.fillStyle = 'rgba(60,0,40,.16)'; g.fillRect(X + 9, y0 + 8, fw, rows * dh + h * .5)
+  g.fillStyle = 'rgba(20,35,61,.16)'; g.fillRect(X + 9, y0 + 8, fw, rows * dh + h * .5)
   fringe(g, o.look.fringe, X, y0 + rows * dh + h * .3, w, base)
   const st = (col: string, x: number, y: number, s = 1) => g.drawImage(sprite(col, w, h, R), x - (s - 1) * w / 2, y - (s - 1) * h / 2, w * s, h * 1.5 * s)
   for (let i = 0; i <= top; i++) {
@@ -94,11 +94,11 @@ export function paintScarf(cv: HTMLCanvasElement, p: Period, C: Calc, o: PaintOp
 }
 function needle(g: CanvasRenderingContext2D, id: string, X: number, fw: number, ny: number, w: number, base: string) {
   const a = X - 20, b = X + fw + 22, col = itemColor(id); g.lineCap = 'round'
-  g.strokeStyle = 'rgba(60,0,40,.16)'; g.lineWidth = 11; g.beginPath(); g.moveTo(a + 8, ny + 16); g.lineTo(b + 2, ny + 16); g.stroke()
+  g.strokeStyle = 'rgba(20,35,61,.16)'; g.lineWidth = 11; g.beginPath(); g.moveTo(a + 8, ny + 16); g.lineTo(b + 2, ny + 16); g.stroke()
   g.strokeStyle = col; g.beginPath(); g.moveTo(a, ny + 9); g.lineTo(b - 8, ny + 9); g.stroke()
   g.fillStyle = col; g.beginPath(); g.moveTo(b - 9, ny + 3.5); g.lineTo(b + 7, ny + 9); g.lineTo(b - 9, ny + 14.5); g.fill()
   g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(a, ny + 6); g.lineTo(b - 8, ny + 6); g.stroke()
-  g.fillStyle = id === 'gold' ? '#b8389a' : '#e2452f'; g.beginPath(); g.arc(a, ny + 9, 11, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.arc(a - 3, ny + 5, 3, 0, 7); g.fill()
+  g.fillStyle = id === 'gold' ? '#25887b' : '#e2452f'; g.beginPath(); g.arc(a, ny + 9, 11, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.arc(a - 3, ny + 5, 3, 0, 7); g.fill()
   g.strokeStyle = base; g.lineWidth = w * .34
   for (let c = 0; c < 27; c++) { const x = X + c * w + w / 2; g.beginPath(); g.moveTo(x - w * .16, ny + 22); g.quadraticCurveTo(x - w * .2, ny, x + w * .12, ny + 1); g.quadraticCurveTo(x + w * .3, ny + 4, x + w * .2, ny + 20); g.stroke() }
 }

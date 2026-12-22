@@ -3,9 +3,11 @@ import { addDays, daysBetween, monday } from '../shared/dates'
 import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, level, makeQuests, num, openSkein, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
 import { seasonPatterns } from '../shared/patterns'
 import { cells, baseColor, paintRow, paintScarf, type Anim, type Geo } from './knit'
-import { act, app, book, bookId, changeBook, changeProfile, info, me, profile, toast, useApp } from './store'
+import { act, app, book, bookId, changeBook, changeProfile, info, me, profile, set, toast, useApp } from './store'
 import { dLong, dMonth, dShort, money, n2, t } from './i18n'
-import { Ball, CatArt, Knit, Modal, PatternArt } from './ui'
+import { CatArt } from './cat'
+import { meow } from './meow'
+import { Ball, Knit, Modal, PatternArt } from './ui'
 import { PlanForm } from './Plan'
 
 export function Today() {
@@ -30,6 +32,10 @@ export function Today() {
     const was = cells(p, x, base), lv = level(pr), sk = pr.skeins, st = streak(pr, s.today), key = p.start
     act(d => { const q = d.periods[key]; if (q) f(q) }, logged)
     const q = book().periods[key], C1 = calc(q, s.today), pr1 = profile(), st1 = streak(pr1, s.today), fresh = C1.pics.find(z => !C.pics.some(o => o.w === z.w))
+    // Overspending upsets the cat, whether by a purchase or by closing an overspent row. Closing or mending a row pleases it.
+    const y = C1.at[day], closed = q.done.length > p.done.length
+    if (y.over && !y.mended && (y.spent > x.spent || !x.over || closed)) { set({ feel: 'sad' }); meow('upset') }
+    else if (closed || q.mend.length > p.mend.length) { set({ feel: 'happy' }); meow('happy') }
     toast(fresh ? t('tPicture', { p: t('p_' + fresh.id) }) : level(pr1) > lv ? t('tLevel', { l: t('l' + level(pr1)) }) : pr1.skeins > sk ? t('tSkein') : C1.needles > C.needles ? t('tNeedle') : st1 > st && st1 % 7 === 0 ? t('tStreak', { n: st1 }) : msg, undo && (() => changeBook(d => { const q = d.periods[key]; if (q) undo(q) })))
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) return
     cancelAnimationFrame(raf.current); const t0 = performance.now(), step = (now: number) => { const v = (now - t0) / 800; if (v >= 1.12) return setAnim(null); setAnim({ d: day, was, t: Math.max(0, v) }); raf.current = requestAnimationFrame(step) }
@@ -121,9 +127,9 @@ function CatCorner({ done }: { done: boolean }) {
   const s = useApp(), pr = profile(), [pet, setPet] = useState(0), [, tick] = useState(0), hour = new Date().getHours()
   const last = sorted(book()).find(p => p.end < s.today && p.sp.length), scarf = last ? story(last, s.today).cats.slice(0, 3).map(c => c.c) : null
   useEffect(() => { const x = setTimeout(() => tick(n => n + 1), 5200); return () => clearTimeout(x) }, [s.play, pet])
-  const now = Date.now(), mood = now - pet < 3000 ? 'happy' : now - s.play < 5000 ? 'play' : hour >= 23 || hour < 6 ? 'sleep' : done ? 'happy' : 'idle'
-  const line = now - pet < 3000 ? 'catPet' : mood === 'play' ? 'catPlay' : mood === 'sleep' ? 'catSleep' : done ? 'catDone' : 'catHi'
-  return <div className="cat"><button aria-label={pr.cat || t('theCat')} onClick={() => setPet(Date.now())}><CatArt mood={mood} scarf={scarf} /></button><div>{pr.cat ? <strong>{pr.cat}</strong> : <CatName />}<p>{t(line)}{line === 'catHi' && last ? ' ' + t('catScarf', { m: dMonth(last.start) }) : ''}</p></div></div>
+  const now = Date.now(), mood = now - pet < 3000 ? 'happy' : now - s.play < 5000 ? s.feel : hour >= 23 || hour < 6 ? 'sleep' : 'idle'
+  const line = now - pet < 3000 ? 'catPet' : mood === 'play' ? 'catPlay' : mood === 'sad' ? 'catSad' : mood === 'sleep' ? 'catSleep' : done ? 'catDone' : 'catHi'
+  return <div className="cat"><button aria-label={pr.cat || t('theCat')} onClick={() => { setPet(Date.now()); meow('touch') }}><CatArt mood={mood} scarf={scarf} /></button><div>{pr.cat ? <strong>{pr.cat}</strong> : <CatName />}<p>{t(line)}{line === 'catHi' && last ? ' ' + t('catScarf', { m: dMonth(last.start) }) : ''}</p></div></div>
 }
 export function CatName() { const [v, set] = useState(profile().cat); return <form className="inline" onSubmit={e => { e.preventDefault(); const n = v.trim().slice(0, 20); if (n) changeProfile(p => { p.cat = n }) }}><input id="catname" aria-label={t('catName')} placeholder={t('catName')} maxLength={20} value={v} onChange={e => set(e.target.value)} /><button className="line">{t('saveBtn')}</button></form> }
 
@@ -140,7 +146,7 @@ function Quests() {
   return <section id="quests"><h2>{t('quests')}</h2>{open(wk).map(row)}{old.length > 0 && <><h3>{t('lastQuests')}</h3>{old.map(row)}</>}
     <h3>{t('skein')}</h3><p>{pr.skeins ? t('skeinReady', { n: pr.skeins }) : t('skeinDays', { n: days })}</p><p className="small dimt">{t('skeinHint')}</p>
     {pr.skeins > 0 && <button id="skein" className="pri" onClick={() => { const z = skeinPrize(profile()), d = s.today; changeProfile(p => openSkein(p, d, z)); setPrize(z) }}>{t('openIt')}</button>}
-    <Modal open={!!prize} onClose={() => setPrize(null)} title={t('skein')}>{prize && <div className="prize">{prize.kind === 'pattern' ? <PatternArt id={prize.value} look={pr.look} /> : <div className="ball"><Ball c={prize.kind === 'spare' ? '#25887b' : '#db5592'} /></div>}<p className="big">{prize.kind === 'pattern' ? t('gotPattern', { p: t('p_' + prize.value) }) : prize.kind === 'spare' ? t('gotSpare') : t('gotStitches', { n: prize.value })}</p><button className="pri" onClick={() => setPrize(null)}>{t('nice')}</button></div>}</Modal>
+    <Modal open={!!prize} onClose={() => setPrize(null)} title={t('skein')}>{prize && <div className="prize">{prize.kind === 'pattern' ? <PatternArt id={prize.value} look={pr.look} /> : <div className="ball"><Ball c={prize.kind === 'spare' ? '#25887b' : '#3f97d8'} /></div>}<p className="big">{prize.kind === 'pattern' ? t('gotPattern', { p: t('p_' + prize.value) }) : prize.kind === 'spare' ? t('gotSpare') : t('gotStitches', { n: prize.value })}</p><button className="pri" onClick={() => setPrize(null)}>{t('nice')}</button></div>}</Modal>
   </section>
 }
 

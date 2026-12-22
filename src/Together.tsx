@@ -45,7 +45,7 @@ const takeInvite = (id: string, code: string | null) => set({ info: app().info.m
 export function GiftPage({ code }: { code: string }) {
   const s = useApp(), [g, setG] = useState<{ pattern: string; from: string; taken: boolean } | null>(null), [err, setErr] = useState('')
   useEffect(() => { api('GET', '/gifts/' + encodeURIComponent(code)).then(setG).catch(e => setErr(errText(e))) }, [code])
-  const look = s.user ? profile().look : { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'pink' }
+  const look = s.user ? profile().look : { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' }
   return <div className="band"><div className="in narrow giftpage">{err ? <p className="big">{err}</p> : g && <><h1>{t('giftFrom', { w: g.from })}</h1><PatternArt id={g.pattern} look={look} /><p className="big">{t('p_' + g.pattern)}</p>
     {!s.user ? <p>{t('giftLogin')}</p> : <button className="pri" id="keep" onClick={async () => { try { const r = await api('POST', `/gifts/${encodeURIComponent(code)}/claim`, {}), had = profile().owned.includes(r.pattern); if (!had) changeProfile(p => { if (!p.owned.includes(r.pattern)) p.owned.push(r.pattern) }); toast(had ? t('hadIt') : t('gotPattern', { p: t('p_' + r.pattern) })); location.hash = '#/shop' } catch (e) { setErr(errText(e)) } }}>{t('keepIt')}</button>}</>}</div></div>
 }

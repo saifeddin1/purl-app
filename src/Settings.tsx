@@ -3,14 +3,15 @@ import { current, readBackup, setPayday } from '../shared/logic'
 import { api, book, changeBook, changeProfile, info, logout, me, profile, set, toast, useApp } from './store'
 import { LANGS, dShort, errText, t } from './i18n'
 import { CatName } from './Today'
+import { meow, quiet, setQuiet } from './meow'
 import { LinkBox, copy, saveFile } from './ui'
 import { CURS } from './Plan'
 
 let install: any = null
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; set({}) })
 const script = (u: string) => `// Purl widget for Scriptable (iPhone)
-const w = new ListWidget(); w.backgroundColor = new Color("#f8b8c9"); w.refreshAfterDate = new Date(Date.now() + 15 * 60000)
-const ink = new Color("#2d0c24"), text = (s, f) => { const x = w.addText(String(s)); x.font = f; x.textColor = ink; x.minimumScaleFactor = 0.5; x.lineLimit = 1 }
+const w = new ListWidget(); w.backgroundColor = new Color("#d5e1ec"); w.refreshAfterDate = new Date(Date.now() + 15 * 60000)
+const ink = new Color("#14233d"), text = (s, f) => { const x = w.addText(String(s)); x.font = f; x.textColor = ink; x.minimumScaleFactor = 0.5; x.lineLimit = 1 }
 try {
   const d = await new Request("${u}").loadJSON()
   text("Purl", Font.semiboldSystemFont(13)); w.addSpacer()
@@ -20,7 +21,7 @@ try {
 Script.setWidget(w); if (!config.runsInWidget) await w.presentSmall(); Script.complete()`
 
 export function Settings() {
-  const s = useApp(), pr = profile(), b = book(), file = useRef<HTMLInputElement>(null), [text, setText] = useState(''), [ready, setReady] = useState<ReturnType<typeof readBackup>>(null), [pay, setPay] = useState(String(b.payday)), [old, setOld] = useState(''), [nw, setNw] = useState(''), [del, setDel] = useState('')
+  const s = useApp(), pr = profile(), b = book(), file = useRef<HTMLInputElement>(null), [text, setText] = useState(''), [ready, setReady] = useState<ReturnType<typeof readBackup>>(null), [pay, setPay] = useState(String(b.payday)), [old, setOld] = useState(''), [nw, setNw] = useState(''), [del, setDel] = useState(''), [sound, setSound] = useState(() => !quiet())
   useEffect(() => setPay(String(book().payday)), [b.payday])
   const run = (f: () => Promise<unknown>) => (e?: { preventDefault(): void }) => { e?.preventDefault(); f().catch(x => toast(errText(x))) }
   const load = (v: string) => { const r = readBackup(v); if (!r) return toast(t('importBad')); setReady(r) }
@@ -29,7 +30,7 @@ export function Settings() {
     <section><h2>{t('language')}</h2><div className="row">{LANGS.map(([k, n]) => <button key={k} className={pr.lang === k ? 'pri' : 'line'} aria-pressed={pr.lang === k} lang={k} onClick={() => changeProfile(p => { p.lang = k })}>{n}</button>)}</div></section>
     <section><h2>{t('budgetSet')}</h2><form className="two eq" onSubmit={e => { e.preventDefault(); const d = Math.min(28, Math.max(1, Math.round(+pay) || 1)), today = s.today; changeBook(x => setPayday(x, d, today)); const p = current(book(), today); toast(p ? t('paydaySaved', { d: dShort(p.end) }) : t('planSaved')) }}><label>{t('paydayQ')}<div className="inline"><input id="spay" inputMode="numeric" value={pay} onChange={e => setPay(e.target.value)} /><button className="line">{t('saveBtn')}</button></div><small>{t('paydayHint')}</small></label>
       <label>{t('currency')}<select value={b.cur} onChange={e => { const c = e.target.value; changeBook(d => { d.cur = c }) }}>{[...new Set([...CURS, b.cur])].map(c => <option key={c}>{c}</option>)}</select></label></form></section>
-    <section><h2>{t('theCat')}</h2><CatName key={pr.cat} /></section>
+    <section><h2>{t('theCat')}</h2><CatName key={pr.cat} /><label className="tick"><input id="catsound" type="checkbox" checked={sound} onChange={e => { setQuiet(!e.target.checked); setSound(e.target.checked); if (e.target.checked) meow('happy') }} />{t('catSounds')}</label></section>
     <section><h2>{t('backup')}</h2><p className="soft">{t('backupHint')}</p><div className="row"><button className="pri" id="export" onClick={() => saveFile(new Blob([JSON.stringify({ purl: 1, name: info().name, book: b }, null, 1)], { type: 'application/json' }), `purl-${s.today}.json`)}>{t('export')}</button><button className="line" onClick={() => file.current?.click()}>{t('import')}</button><input ref={file} id="ifile" type="file" accept="application/json,.json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) load(await f.text()) }} /></div>
       <label>{t('pasteOld')}<textarea id="paste" rows={2} dir="ltr" value={text} onChange={e => { setText(e.target.value); setReady(null) }} /></label>
       {ready ? <div className="invite"><p>{t('importSure', { b: info().name })}</p><button className="pri" id="doimport" onClick={() => { const x = ready.book; changeBook(d => { Object.assign(d, structuredClone(x)) }); setReady(null); setText(''); toast(t('imported', { n: Object.keys(x.periods).length })) }}>{t('importIt')}</button></div> : text.trim() && <button className="line" id="readpaste" onClick={() => load(text)}>{t('importIt')}</button>}</section>

@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { addDays } from '../shared/dates'
-import { calc, level, stitches, type Cat, type Period } from '../shared/logic'
+import { calc, level, stitches } from '../shared/logic'
 import { api, enter, info, profile, set, useApp } from './store'
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
+import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
 import { Knit } from './ui'
+import { Landing, sample } from './Landing'
 import { Today, billReminders } from './Today'
 import { Scarves } from './Scarves'
 import { Goals } from './Goals'
@@ -19,30 +20,28 @@ const TABS: [string, Key, ReactNode][] = [
 ]
 export function App() {
   const s = useApp(), [page, arg] = useHash()
-  const l = s.ready ? lang() : 'en', look = s.user ? profile().look.bg : 'pink'
+  const l = s.ready ? lang() : 'en', look = s.user ? profile().look.bg : 'mist'
   useEffect(() => { const r = document.documentElement; r.lang = l; r.dir = l === 'ar' ? 'rtl' : 'ltr'; r.dataset.bg = look }, [l, look])
   useEffect(() => { if (s.user) billReminders() }, [s.user?.id, s.today])
   if (!s.ready) return <div className="wait0">Purl{s.offline && <p>{t('e_offline')}</p>}</div>
-  const body = !s.user ? <Welcome gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Settings /> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
-  const here = TABS.some(x => x[0] === page) || ['settings', 'gift', 'join'].includes(page) ? page : 'today'
+  // Visitors see the landing page; links into the app, gifts and invites go to the account form.
+  const inside = TABS.some(x => x[0] === page) || page === 'settings', auth = inside || ['signup', 'login', 'gift', 'join'].includes(page), landing = !s.user && !auth
+  const body = landing ? <Landing /> : !s.user ? <Welcome key={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Settings /> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
+  const here = inside || ['gift', 'join'].includes(page) ? page : 'today'
   return <>
-    <header className="top"><div className="in"><a className="logo" href="#/today">Purl</a>
+    <header className="top"><div className="in"><a className="logo" href={s.user ? '#/today' : '#/'}>Purl</a>
       {s.user ? <><nav aria-label="Purl">{TABS.map(([k, n, d]) => <a key={k} href={'#/' + k} aria-current={here === k ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg><span>{t(n)}</span></a>)}</nav>
-        <div className="me">{info().members.length > 1 && <a href="#/together" className="bookname">{info().name}</a>}<a href="#/shop" className="purse" title={t('level', { n: level(profile()) + 1 })}><b>{stitches(profile())}</b> {t('stitchesL')}</a><a href="#/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5" /></svg></a></div></>
-        : <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}</div>}</div></header>
+        <div className="me">{info().members.length > 1 && <a href="#/together" className="bookname">{info().name}</a>}<a href="#/shop" className="purse" title={t('level', { n: level(profile()) + 1 })}><b>{stitches(profile())}</b> {t('stitchesL')}</a><ThemeSwitch /><a href="#/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5" /></svg></a></div></>
+        : landing ? <div className="row"><ThemeSwitch /><a className="btn text" href="#/login">{t('login')}</a><a className="btn pri wide-only" href="#/signup">{t('l_cta')}</a></div>
+        : <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}<ThemeSwitch /></div>}</div></header>
     {s.user && s.offline && <p className="offline" role="alert">{t('notSaved')}</p>}
     <main>{body}</main>
     {s.toast && <div id="toast" role="status" key={s.toast.k}><span>{s.toast.t}</span>{s.toast.undo && <button onClick={() => { const u = s.toast!.undo!; set({ toast: null }); u() }}>{t('undo')}</button>}</div>}
   </>
 }
 
-function sample(today: string): Period {
-  const from = addDays(today, -15), cats: Cat[] = ['food', 'cafe', 'move', 'home', 'fun', 'other'], p: Period = { start: from, end: addDays(from, 27), from, income: 700, bills: [], save: 0, already: 0, sp: [], done: [], mend: [], paid: [], pics: { 0: 'butterfly', 1: 'house', 2: 'cat' } }
-  for (let i = 0; i < 16; i++) { const d = addDays(from, i); p.done.push(d); if (i === 3 || i === 10) continue; p.sp.push({ id: 'a' + i, d, a: 7 + (i * 7) % 11, c: cats[(i * 5) % 6] }); if (i % 2) p.sp.push({ id: 'b' + i, d, a: 4 + (i * 3) % 6, c: cats[(i * 3 + 1) % 6] }) }
-  p.sp.push({ id: 'z', d: addDays(from, 14), a: 44, c: 'fun' }); return p
-}
-function Welcome({ gift, invited }: { gift: string; invited: boolean }) {
-  const s = useApp(), [isNew, setNew] = useState(true), [name, setName] = useState(''), [email, setEmail] = useState(''), [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), p = sample(s.today)
+function Welcome({ gift, invited, old }: { gift: string; invited: boolean; old: boolean }) {
+  const s = useApp(), [isNew, setNew] = useState(!old), [name, setName] = useState(''), [email, setEmail] = useState(''), [pw, setPw] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), p = sample(s.today)
   return <>{gift && <GiftPage code={gift} />}<div className={gift ? 'band alt' : 'band'}><div className="in work">
     <div className="side"><h1 className="hero">{t('tagline')}</h1><p className="lead">{invited ? t('joinAsk') + ' ' : ''}{t('pitch')}</p>
       <form className="form" noValidate onSubmit={async e => { e.preventDefault(); setErr(''); setBusy(true); try { enter(await api('POST', isNew ? '/register' : '/login', { name, email, password: pw, lang: lang(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone })) } catch (x) { setErr(errText(x)); setBusy(false) } }}>
@@ -51,7 +50,7 @@ function Welcome({ gift, invited }: { gift: string; invited: boolean }) {
         <label>{t('password')}<input id="pw" type="password" dir="ltr" autoComplete={isNew ? 'new-password' : 'current-password'} value={pw} onChange={e => setPw(e.target.value)} />{isNew && <small>{t('pwHint')}</small>}</label>
         {err && <p className="hot" role="alert" id="err">{err}</p>}
         <div className="row"><button className="pri" id="enter" disabled={busy}>{t(isNew ? 'signup' : 'login')}</button><button type="button" className="text" id="flip" onClick={() => { setNew(!isNew); setErr('') }}>{t(isNew ? 'haveAccount' : 'noAccount')}</button></div></form></div>
-    <div><p className="soft cap">{t('sampleScarf')}</p><Knit className="scarf" label={t('sampleScarf')} deps={[s.today, lang()]} draw={(cv, w) => { paintScarf(cv, p, calc(p, s.today), { look: { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'pink' }, width: Math.min(w, 470) }) }} /></div>
+    <div><p className="soft cap">{t('sampleScarf')}</p><Knit className="scarf" label={t('sampleScarf')} deps={[s.today, lang()]} draw={(cv, w) => { paintScarf(cv, p, calc(p, s.today), { look: { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' }, width: Math.min(w, 470) }) }} /></div>
   </div></div></>
 }
 function JoinPage({ code }: { code: string }) { const [err, setErr] = useState(''); return <div className="band"><div className="in narrow"><h1>{t('knitTogether')}</h1><p className="lead">{err || t('joinAsk')}</p>{!err && <button className="pri" id="dojoin" onClick={() => join(code).catch(e => setErr(errText(e)))}>{t('join')}</button>}</div></div> }

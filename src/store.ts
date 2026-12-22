@@ -40,8 +40,8 @@ class Doc<T> {
   }
 }
 
-interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; toast: { t: string; undo?: () => void; k: number } | null; play: number }
-let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], toast: null, play: 0 }
+interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; toast: { t: string; undo?: () => void; k: number } | null; play: number; feel: 'play' | 'happy' | 'sad' }
+let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], toast: null, play: 0, feel: 'play' }
 let prof: Doc<Profile>, docs: Record<string, Doc<Book>> = {}
 const subs = new Set<() => void>()
 export function set(x: Partial<State>) { s = { ...s, ...x }; subs.forEach(f => f()) }
@@ -88,7 +88,7 @@ export function changeBook(f: Fn<Book>) { docs[bookId()].change(f); tidyUp() }
 /** A change that counts as showing up today, which keeps the logging streak alive. */
 export function act(f: Fn<Book>, logged = false) {
   const t = s.today
-  docs[bookId()].change(f); prof.change(p => showUp(p, t, logged)); tidyUp(); set({ play: Date.now() })
+  docs[bookId()].change(f); prof.change(p => showUp(p, t, logged)); tidyUp(); set({ play: Date.now(), feel: 'play' })
 }
 let timer: ReturnType<typeof setTimeout>
 export function toast(t: string, undo?: () => void) { clearTimeout(timer); set({ toast: { t, undo, k: Date.now() } }); timer = setTimeout(() => set({ toast: null }), 7000) }

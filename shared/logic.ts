@@ -4,7 +4,7 @@ import { PATTERNS, STARTERS, seasonPatterns } from './patterns'
 // ---------- data ----------
 export const CATS = ['food', 'cafe', 'move', 'home', 'fun', 'other'] as const
 export type Cat = (typeof CATS)[number]
-export const COL: Record<Cat, string> = { food: '#e2452f', cafe: '#94552f', move: '#d98a0c', home: '#25887b', fun: '#db5592', other: '#8860c8' }
+export const COL: Record<Cat, string> = { food: '#e2452f', cafe: '#94552f', move: '#d98a0c', home: '#25887b', fun: '#3f97d8', other: '#8860c8' }
 export interface Spend { id: string; d: string; a: number; c: Cat; n?: string; by?: string }
 export interface Bill { id: string; n: string; a: number; due: number }
 export interface Plan { income: number; bills: Bill[]; save: number; already: number }
@@ -27,7 +27,7 @@ export interface Profile {
 export const newBook = (cur = 'TND'): Book => ({ cur, payday: 1, periods: {}, goals: [], pins: [] })
 export const newProfile = (lang = 'en', tz = 'UTC'): Profile => ({
   lang, tz, cat: '', book: '', active: [], frozen: [], spares: 1, claims: {}, spent: 0,
-  owned: [...STARTERS, 'navy', 'wood', 'classic', 'pink'], look: { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'pink' },
+  owned: [...STARTERS, 'navy', 'wood', 'classic', 'mist'], look: { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' },
   knit: {}, skeins: 0, opened: [], quests: {},
 })
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
@@ -143,6 +143,8 @@ export function settle(pr: Profile, bookId: string, b: Book, today: string): boo
       if (!pr.owned.includes(id)) pr.owned.push(id)
     }
   }
+  if (!pr.owned.includes('mist')) pr.owned.push('mist') // replaced the old pink background
+  if (!ITEMS.some(i => i.id === pr.look.bg)) pr.look.bg = 'mist'
   for (let l = 1; l <= level(pr); l++) if (GIFTS[l] && !pr.owned.includes(GIFTS[l])) pr.owned.push(GIFTS[l])
   return before !== Object.keys(pr.claims).length + Object.keys(pr.knit).length + pr.owned.length
 }
@@ -154,7 +156,7 @@ export const ITEMS: Item[] = [
   { id: 'coal', kind: 'base', price: 100, color: '#2f2f38' }, { id: 'brick', kind: 'base', price: 100, color: '#7d2a22' }, { id: 'sea', kind: 'base', price: 150, color: '#0f5f7a' },
   { id: 'wood', kind: 'needle', price: 0, color: '#c98a3c' }, { id: 'steel', kind: 'needle', price: 60, color: '#8b95a5' }, { id: 'coral', kind: 'needle', price: 60, color: '#ee5b4a' }, { id: 'gold', kind: 'needle', price: 200, color: '#e3b11c' },
   { id: 'classic', kind: 'fringe', price: 0, color: '' }, { id: 'tassel', kind: 'fringe', price: 90, color: '' }, { id: 'pompom', kind: 'fringe', price: 140, color: '' },
-  { id: 'pink', kind: 'bg', price: 0, color: '#f8b8c9' }, { id: 'butter', kind: 'bg', price: 120, color: '#f7d774' }, { id: 'mint', kind: 'bg', price: 120, color: '#a5dcc3' }, { id: 'sky', kind: 'bg', price: 120, color: '#a9d2f5' }, { id: 'lilac', kind: 'bg', price: 160, color: '#cdbcf4' },
+  { id: 'mist', kind: 'bg', price: 0, color: '#d5e1ec' }, { id: 'butter', kind: 'bg', price: 120, color: '#f7d774' }, { id: 'mint', kind: 'bg', price: 120, color: '#a5dcc3' }, { id: 'sky', kind: 'bg', price: 120, color: '#a9d2f5' }, { id: 'lilac', kind: 'bg', price: 160, color: '#cdbcf4' },
 ]
 export const SPARE_PRICE = 60, GIFT_PRICE = 40
 export const patternPrice = (id: string) => PATTERNS.find(p => p.id === id)?.rarity === 'uncommon' ? 120 : 0
