@@ -1,0 +1,100 @@
+import { useSyncExternalStore } from 'react'
+import { iso } from '../shared/dates'
+import { choosePicture, current, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
+
+export interface User { id: string; email: string; name: string; code: string; widget: string | null }
+export interface BookInfo { id: string; name: string; code: string | null; members: { id: string; name: string }[] }
+export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message) } }
+export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  let r: Response
+  try { r = await fetch('/api' + path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }) }
+  catch { throw new ApiError(0, 'offline') }
+  const j = await r.json().catch(() => null)
+  if (!r.ok) throw new ApiError(r.status, j?.error ?? (r.status >= 500 ? 'offline' : 'server'), j)
+  return j
+}
+
+type Fn<T> = (d: T) => void
+/** One saved document. Changes show at once, save in order, and replay on top of anyone else's newer copy. */
+class Doc<T> {
+  queue: Fn<T>[] = []; saving = false
+  constructor(public path: string, public data: T, public rev: number) {}
+  change(f: Fn<T>) { const d = structuredClone(this.data); f(d); this.data = d; this.queue.push(f); void this.flush() }
+  replay(base: T) { const d = structuredClone(base); for (const f of this.queue) f(d); this.data = d }
+  take(data: T, rev: number) { if (rev > this.rev && !this.queue.length) { this.data = data; this.rev = rev; return true } return false }
+  async flush() {
+    if (this.saving) return
+    this.saving = true
+    while (this.queue.length) {
+      const n = this.queue.length
+      try { const r = await api('PUT', this.path, { rev: this.rev, data: this.data }); this.rev = r.rev; this.queue.splice(0, n); set({ offline: false }) }
+      catch (e) {
+        const x = e as ApiError
+        if (x.status === 409) { this.rev = x.body.rev; this.replay(x.body.data) }
+        else if (x.status === 401) { this.queue = []; set({ user: null, ready: true }) }
+        else if (x.status === 404) { this.queue = []; this.saving = false; return void refresh() }
+        else { set({ offline: true }); await new Promise(r => setTimeout(r, 4000)) }
+      }
+    }
+    this.saving = false; set({})
+  }
+}
+
+interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; toast: { t: string; undo?: () => void; k: number } | null; play: number }
+let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], toast: null, play: 0 }
+let prof: Doc<Profile>, docs: Record<string, Doc<Book>> = {}
+const subs = new Set<() => void>()
+export function set(x: Partial<State>) { s = { ...s, ...x }; subs.forEach(f => f()) }
+export const useApp = () => useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => s)
+export const app = () => s
+export const profile = () => prof.data
+export const bookId = () => (docs[prof.data.book] ? prof.data.book : Object.keys(docs)[0])
+export const book = () => docs[bookId()].data
+export const info = () => s.info.find(b => b.id === bookId())!
+export const allBooks = () => Object.entries(docs).map(([id, d]) => ({ id, book: d.data }))
+export const pending = () => !!prof && (prof.queue.length > 0 || Object.values(docs).some(d => d.queue.length > 0))
+
+type Server = { user: User; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
+export function takeBooks(list: Server['books']) {
+  const next: typeof docs = {}
+  for (const b of list) { const o = docs[b.id]; if (o) { o.take(b.data, b.rev); next[b.id] = o } else next[b.id] = new Doc('/books/' + b.id, b.data, b.rev) }
+  docs = next; set({ info: list.map(({ id, name, code, members }) => ({ id, name, code, members })) })
+}
+export function enter(d: Server) {
+  prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, ready: true }); tidyUp()
+}
+export async function refresh() {
+  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); set({ user: d.user, offline: false }); tidyUp() }
+  catch (e) { const x = e as ApiError; if (x.status === 401) set({ user: null, ready: true }); else { set({ offline: true }); if (!s.ready) setTimeout(refresh, 3000) } }
+}
+export async function logout() { await api('POST', '/logout', {}).catch(() => {}); location.hash = ''; set({ user: null }) }
+
+export const changeProfile = (f: Fn<Profile>) => { prof.change(f); set({}) }
+/** After any change: choose this week's picture if it has none, then pay out what has been earned. */
+export function tidyUp() {
+  if (!s.user) return
+  const id = bookId(), d = docs[id], p = current(d.data, s.today)
+  if (p && s.today >= p.from) {
+    const w = slotOf(p, s.today).w
+    if (!p.pics[w]) { const pic = choosePicture(prof.data, p, s.today), k = p.start; d.change(b => { const q = b.periods[k]; if (q && !q.pics[w]) q.pics[w] = pic }) }
+  }
+  const probe = structuredClone(prof.data)
+  if (settle(probe, id, d.data, s.today)) { const b = d.data, t = s.today; prof.change(pr => void settle(pr, id, b, t)) }
+  if (prof.data.tz !== zone) prof.change(pr => { pr.tz = zone })
+  set({})
+}
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+export function changeBook(f: Fn<Book>) { docs[bookId()].change(f); tidyUp() }
+/** A change that counts as showing up today, which keeps the logging streak alive. */
+export function act(f: Fn<Book>, logged = false) {
+  const t = s.today
+  docs[bookId()].change(f); prof.change(p => showUp(p, t, logged)); tidyUp(); set({ play: Date.now() })
+}
+let timer: ReturnType<typeof setTimeout>
+export function toast(t: string, undo?: () => void) { clearTimeout(timer); set({ toast: { t, undo, k: Date.now() } }); timer = setTimeout(() => set({ toast: null }), 7000) }
+export const me = () => s.user!
+
+setInterval(() => { const t = iso(new Date()); if (t !== s.today) { set({ today: t }); if (s.user) tidyUp() } }, 20000)
+setInterval(() => { if (s.user && document.visibilityState === 'visible' && s.info.some(b => b.members.length > 1 || b.code)) void refresh() }, 8000)
+addEventListener('focus', () => { if (s.user) void refresh() })
+addEventListener('beforeunload', e => { if (s.user && pending()) e.preventDefault() })
