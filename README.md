@@ -23,13 +23,21 @@ Accounts on port 5173 and 3001 share the same database, `data/purl.db`. Back up 
     npm test                                              # budget and reward rules
     npm run reset-password -- someone@example.com newpass # there is no email reset yet
 
+## Superadmin
+
+The first start creates a superadmin if there is none. Its login is written to `superadmin.txt` beside the database (`data/superadmin.txt`), a private file that deletes itself once the password is changed. Log in and the dashboard opens at `#/admin`: people, activity, backups, announcements and sign-up.
+
+To choose the login yourself, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (12 characters or more) before the first start. If that email already has an account, it becomes the superadmin and keeps its password.
+
+The dashboard shows counts and dates, never what anyone spends. A downloaded backup does hold everything, so keep it private. Daily backups are kept in `backups/` beside the database.
+
 ## Where things are
 
 | Folder | What it holds |
 | --- | --- |
 | `shared/logic.ts` | Every rule: allowance, streaks, stitches, quests, shop prices, backups |
 | `shared/patterns.ts` | The 24 pictures and the seasons |
-| `server/` | Login, saving, sharing, friends, gifts, widget |
+| `server/` | Login, saving, friends, gifts, widget, superadmin |
 | `src/knit.ts` | Draws the knitting |
 | `src/i18n.ts` | All text in English, French and Arabic |
 | `src/*.tsx` | One file per screen |

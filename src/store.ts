@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { iso } from '../shared/dates'
 import { choosePicture, current, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
 
-export interface User { id: string; email: string; name: string; code: string; widget: string | null }
+export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string }
 export interface BookInfo { id: string; name: string }
 export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message) } }
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
@@ -40,8 +40,8 @@ class Doc<T> {
   }
 }
 
-interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; toast: { t: string; undo?: () => void; k: number } | null; play: number; feel: 'play' | 'happy' | 'sad' }
-let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], toast: null, play: 0, feel: 'play' }
+interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; banner: string; toast: { t: string; undo?: () => void; k: number } | null; play: number; feel: 'play' | 'happy' | 'sad' }
+let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], banner: '', toast: null, play: 0, feel: 'play' }
 let prof: Doc<Profile>, docs: Record<string, Doc<Book>> = {}
 const subs = new Set<() => void>()
 export function set(x: Partial<State>) { s = { ...s, ...x }; subs.forEach(f => f()) }
@@ -54,17 +54,17 @@ export const info = () => s.info.find(b => b.id === bookId())!
 export const allBooks = () => Object.entries(docs).map(([id, d]) => ({ id, book: d.data }))
 export const pending = () => !!prof && (prof.queue.length > 0 || Object.values(docs).some(d => d.queue.length > 0))
 
-type Server = { user: User; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
+type Server = { user: User; banner: string; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
 export function takeBooks(list: Server['books']) {
   const next: typeof docs = {}
   for (const b of list) { const o = docs[b.id]; if (o) { o.take(b.data, b.rev); next[b.id] = o } else next[b.id] = new Doc('/books/' + b.id, b.data, b.rev) }
   docs = next; set({ info: list.map(({ id, name }) => ({ id, name })) })
 }
 export function enter(d: Server) {
-  prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, ready: true }); tidyUp()
+  prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, banner: d.banner, ready: true }); tidyUp()
 }
 export async function refresh() {
-  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); set({ user: d.user, offline: false }); tidyUp() }
+  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); set({ user: d.user, banner: d.banner, offline: false }); tidyUp() }
   catch (e) { const x = e as ApiError; if (x.status === 401) set({ user: null, ready: true }); else { set({ offline: true }); if (!s.ready) setTimeout(refresh, 3000) } }
 }
 export async function logout() { await api('POST', '/logout', {}).catch(() => {}); location.hash = ''; set({ user: null }) }

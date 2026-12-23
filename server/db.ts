@@ -3,9 +3,9 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 
-const file = process.env.DB_FILE ?? 'data/purl.db'
+export const file = process.env.DB_FILE ?? 'data/purl.db'
 if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
-const db = new DatabaseSync(file)
+export const db = new DatabaseSync(file)
 db.exec(`
 PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pass TEXT NOT NULL, code TEXT UNIQUE NOT NULL, widget TEXT UNIQUE, profile TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -14,11 +14,17 @@ CREATE TABLE IF NOT EXISTS books (id TEXT PRIMARY KEY, name TEXT NOT NULL, code 
 CREATE TABLE IF NOT EXISTS members (book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (book, user));
 CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, ok INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));
 CREATE TABLE IF NOT EXISTS gifts (code TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, pattern TEXT NOT NULL, taker TEXT);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, who TEXT NOT NULL, what TEXT NOT NULL, target TEXT NOT NULL DEFAULT '');
 `)
+// Columns added after the first release.
+const has = new Set(db.prepare("SELECT name FROM pragma_table_info('users')").all().map((c: any) => c.name))
+for (const [c, type] of [['role', "TEXT NOT NULL DEFAULT ''"], ['blocked', 'INTEGER NOT NULL DEFAULT 0'], ['seen', 'INTEGER NOT NULL DEFAULT 0']]) if (!has.has(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${type}`)
 type Row = Record<string, any>
 export const get = (sql: string, ...a: any[]) => db.prepare(sql).get(...a) as Row | undefined
 export const all = (sql: string, ...a: any[]) => db.prepare(sql).all(...a) as Row[]
 export const run = (sql: string, ...a: any[]) => db.prepare(sql).run(...a)
+export function setting<T>(key: string, or: T): T { const v = get('SELECT value FROM settings WHERE key=?', key); return v ? JSON.parse(v.value) : or }
 export function tx<T>(f: () => T): T { db.exec('BEGIN IMMEDIATE'); try { const r = f(); db.exec('COMMIT'); return r } catch (e) { db.exec('ROLLBACK'); throw e } }
 
 export const token = () => randomBytes(24).toString('base64url')

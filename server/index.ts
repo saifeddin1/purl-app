@@ -1,8 +1,10 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { all, checkPass, code, get, hashPass, run, sha, token, tx } from './db'
-import { calc, current, newBook, newProfile, streak, uid, type Book, type Profile } from '../shared/logic'
+import { all, checkPass, code, get, hashPass, run, setting, sha, token, tx } from './db'
+import { EMAIL, createUser, ensureSuper, forgetNote } from './users'
+import { adminRoutes, dailyBackup } from './admin'
+import { calc, current, streak, type Book, type Profile } from '../shared/logic'
 import { iso } from '../shared/dates'
 import { PATTERNS } from '../shared/patterns'
 
@@ -32,30 +34,25 @@ function start(res: Response, user: string) {
   run('INSERT INTO sessions VALUES (?,?,?)', sha(t), user, Date.now() + 60 * DAY)
   res.cookie('purl', t, { httpOnly: true, sameSite: 'lax', secure: !!process.env.SECURE_COOKIE, maxAge: 60 * DAY, path: '/' })
 }
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const dummy = hashPass('nobody')
 
 app.post('/api/register', (q, r) => {
   limit('reg:' + q.ip, 20)
+  if (!setting('signups', true)) throw new Fail(403, 'closed')
   const email = text(q.body?.email, 200).toLowerCase(), name = text(q.body?.name, 40), pass = q.body?.password
   if (!EMAIL.test(email)) throw new Fail(400, 'email')
   if (!name) throw new Fail(400, 'name')
   if (typeof pass !== 'string' || pass.length < 8 || pass.length > 200) throw new Fail(400, 'password')
   if (get('SELECT 1 FROM users WHERE email=?', email)) throw new Fail(409, 'taken')
-  const id = uid(), book = uid(), pr = { ...newProfile(['en', 'fr', 'ar'].includes(q.body.lang) ? q.body.lang : 'en', text(q.body.tz, 60) || 'UTC'), book }
-  const h = hashPass(pass)
-  tx(() => {
-    run('INSERT INTO users (id,email,name,pass,code,profile) VALUES (?,?,?,?,?,?)', id, email, name, h, code(), JSON.stringify(pr))
-    run('INSERT INTO books (id,name,data) VALUES (?,?,?)', book, name, JSON.stringify(newBook()))
-    run('INSERT INTO members VALUES (?,?)', book, id)
-  })
+  const id = createUser(email, name, pass, { lang: ['en', 'fr', 'ar'].includes(q.body.lang) ? q.body.lang : 'en', tz: text(q.body.tz, 60) || 'UTC' })
   start(r, id); r.json(state(id))
 })
 app.post('/api/login', (q, r) => {
   const email = text(q.body?.email, 200).toLowerCase()
   limit('in:' + q.ip, 60); limit('in:' + email, 10)
-  const u = get('SELECT id,pass FROM users WHERE email=?', email), ok = checkPass(String(q.body?.password ?? '').slice(0, 200), u?.pass ?? dummy)
+  const u = get('SELECT id,pass,blocked FROM users WHERE email=?', email), ok = checkPass(String(q.body?.password ?? '').slice(0, 200), u?.pass ?? dummy)
   if (!u || !ok) throw new Fail(401, 'login')
+  if (u.blocked) throw new Fail(403, 'blocked')
   tries.delete('in:' + email); start(r, u.id); r.json(state(u.id))
 })
 app.post('/api/logout', (q, r) => { const t = cookie(q); if (t) run('DELETE FROM sessions WHERE token=?', sha(t)); r.clearCookie('purl', { path: '/' }); r.json({}) })
@@ -83,14 +80,15 @@ app.get('/w/:token', (q, r) => {
 
 // ---------- everything below needs a session ----------
 app.use('/api', (q: Request, _r: Response, next: NextFunction) => {
-  const t = cookie(q), s = t && get('SELECT user FROM sessions WHERE token=? AND expires>?', sha(t), Date.now())
+  const t = cookie(q), s = t && get('SELECT user, seen FROM sessions JOIN users ON users.id=user WHERE token=? AND expires>? AND NOT blocked', sha(t), Date.now())
   if (!s) throw new Fail(401, 'session')
+  if (Date.now() - s.seen > 3e5) run('UPDATE users SET seen=? WHERE id=?', Date.now(), s.user)
   uidOf.set(q, s.user); next()
 })
 const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data) }))
 function state(id: string) {
   const u = get('SELECT * FROM users WHERE id=?', id)!
-  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget }, profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
+  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role }, banner: setting('banner', ''), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
 }
 const mine = (q: Request) => { const b = get('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE books.id=? AND user=?', q.params.id, me(q)); if (!b) throw new Fail(404, 'book'); return b }
 
@@ -148,13 +146,14 @@ app.post('/api/gifts/:code/claim', (q, r) => {
 // ---------- account ----------
 app.post('/api/widget', (q, r) => { const t = token(); run('UPDATE users SET widget=? WHERE id=?', t, me(q)); r.json({ widget: t }) })
 app.delete('/api/widget', (q, r) => { run('UPDATE users SET widget=NULL WHERE id=?', me(q)); r.json({}) })
-const confirm = (q: Request) => { limit('pw:' + me(q), 10); if (!checkPass(String(q.body?.password ?? '').slice(0, 200), get('SELECT pass FROM users WHERE id=?', me(q))!.pass)) throw new Fail(403, 'wrong') }
+const confirm = (q: Request) => { limit('pw:' + me(q), 10); if (!checkPass(String(q.body?.password ?? '').slice(0, 200), get('SELECT pass FROM users WHERE id=?', me(q))!.pass)) throw new Fail(403, 'wrong'); tries.delete('pw:' + me(q)) }
 app.post('/api/password', (q, r) => {
   confirm(q); const p = q.body?.next
   if (typeof p !== 'string' || p.length < 8 || p.length > 200) throw new Fail(400, 'password')
-  run('UPDATE users SET pass=? WHERE id=?', hashPass(p), me(q)); run('DELETE FROM sessions WHERE user=?', me(q)); start(r, me(q)); r.json({})
+  run('UPDATE users SET pass=? WHERE id=?', hashPass(p), me(q)); if (get('SELECT role FROM users WHERE id=?', me(q))!.role === 'super') forgetNote(); run('DELETE FROM sessions WHERE user=?', me(q)); start(r, me(q)); r.json({})
 })
-app.post('/api/delete-account', (q, r) => { confirm(q); tx(() => { run('DELETE FROM users WHERE id=?', me(q)); orphans() }); r.clearCookie('purl', { path: '/' }); r.json({}) })
+app.post('/api/delete-account', (q, r) => { confirm(q); if (get('SELECT role FROM users WHERE id=?', me(q))!.role === 'super') throw new Fail(400, 'super'); tx(() => { run('DELETE FROM users WHERE id=?', me(q)); orphans() }); r.clearCookie('purl', { path: '/' }); r.json({}) })
+adminRoutes({ app, me, confirm, Fail, text, orphans })
 app.use('/api', () => { throw new Fail(404, 'route') })
 
 // ---------- receipt reader files and the built app ----------
@@ -168,4 +167,5 @@ app.use((e: any, _q: Request, r: Response, _n: NextFunction) => {
   if (status === 500) console.error(e)
   r.status(status).json({ error: e instanceof Fail ? e.message : 'server' })
 })
+ensureSuper(); dailyBackup(); setInterval(dailyBackup, 36e5).unref()
 app.listen(PORT, () => console.log(`Purl ${PROD ? 'app' : 'API'} on http://localhost:${PORT}`))
