@@ -23,12 +23,14 @@ export interface Profile {
   knit: Record<string, string>
   skeins: number; opened: { d: string; kind: string; value: string }[]
   quests: Record<string, Quest[]>
+  /** Pages whose walkthrough is done. Accounts from before the walkthrough have no list. */
+  tour?: string[]
 }
 export const newBook = (cur = 'TND'): Book => ({ cur, payday: 1, periods: {}, goals: [], pins: [] })
 export const newProfile = (lang = 'en', tz = 'UTC'): Profile => ({
   lang, tz, cat: '', book: '', active: [], frozen: [], spares: 1, claims: {}, spent: 0,
   owned: [...STARTERS, 'navy', 'wood', 'classic', 'mist'], look: { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' },
-  knit: {}, skeins: 0, opened: [], quests: {},
+  knit: {}, skeins: 0, opened: [], quests: {}, tour: [],
 })
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
 export const round = (n: number) => Math.round(n * 1000) / 1000

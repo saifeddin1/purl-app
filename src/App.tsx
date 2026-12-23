@@ -12,6 +12,7 @@ import { Goals } from './Goals'
 import { Shop } from './Shop'
 import { GiftPage, Together, join } from './Together'
 import { Settings } from './Settings'
+import { Tour } from './Tour'
 import { CatArt } from './cat'
 import { meow } from './meow'
 import { onRoute, visit } from './route'
@@ -47,6 +48,7 @@ export function App() {
     {s.user && s.offline && <p className="offline" role="alert">{t('notSaved')}</p>}
     {s.user && s.banner && <p className="banner" role="status"><bdi>{s.banner}</bdi></p>}
     <main>{boss ? <Suspense fallback={null}><Admin /></Suspense> : body}</main>
+    {s.user && !missing && <Tour page={page} />}
     {s.toast && <div id="toast" role="status" key={s.toast.k}><span>{s.toast.t}</span>{s.toast.undo && <button onClick={() => { const u = s.toast!.undo!; set({ toast: null }); u() }}>{t('undo')}</button>}</div>}
   </>
 }
