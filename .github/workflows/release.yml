@@ -40,6 +40,8 @@ jobs:
         env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$GITHUB_SHA"
+          trap 'docker logout ghcr.io' EXIT
+          push() { for wait in 5 15 30; do docker push -q "$1" && return; sleep $wait; done; docker push "$1"; } # GitHub sometimes refuses once
+          push "$IMAGE:$GITHUB_SHA"
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:live"
-          docker push "$IMAGE:live"
+          push "$IMAGE:live"
