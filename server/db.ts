@@ -14,12 +14,14 @@ CREATE TABLE IF NOT EXISTS books (id TEXT PRIMARY KEY, name TEXT NOT NULL, code 
 CREATE TABLE IF NOT EXISTS members (book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (book, user));
 CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, b TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, ok INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));
 CREATE TABLE IF NOT EXISTS gifts (code TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, pattern TEXT NOT NULL, taker TEXT);
+CREATE TABLE IF NOT EXISTS visits (user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (user, day)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, who TEXT NOT NULL, what TEXT NOT NULL, target TEXT NOT NULL DEFAULT '');
 `)
 // Columns added after the first release.
 const has = new Set(db.prepare("SELECT name FROM pragma_table_info('users')").all().map((c: any) => c.name))
 for (const [c, type] of [['role', "TEXT NOT NULL DEFAULT ''"], ['blocked', 'INTEGER NOT NULL DEFAULT 0'], ['seen', 'INTEGER NOT NULL DEFAULT 0']]) if (!has.has(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${type}`)
+db.exec("INSERT OR IGNORE INTO visits SELECT id, date(seen/1000,'unixepoch') FROM users WHERE seen>0") // visits from before they were kept per day
 type Row = Record<string, any>
 export const get = (sql: string, ...a: any[]) => db.prepare(sql).get(...a) as Row | undefined
 export const all = (sql: string, ...a: any[]) => db.prepare(sql).all(...a) as Row[]

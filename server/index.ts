@@ -79,10 +79,12 @@ app.get('/w/:token', (q, r) => {
 })
 
 // ---------- everything below needs a session ----------
+/** Today where the person lives, so a late evening counts for the right day. */
+const dayIn = (tz: string) => { try { return new Date().toLocaleDateString('en-CA', { timeZone: tz }) } catch { return new Date().toISOString().slice(0, 10) } }
 app.use('/api', (q: Request, _r: Response, next: NextFunction) => {
-  const t = cookie(q), s = t && get('SELECT user, seen FROM sessions JOIN users ON users.id=user WHERE token=? AND expires>? AND NOT blocked', sha(t), Date.now())
+  const t = cookie(q), s = t && get("SELECT user, seen, json_extract(profile,'$.tz') tz FROM sessions JOIN users ON users.id=user WHERE token=? AND expires>? AND NOT blocked", sha(t), Date.now())
   if (!s) throw new Fail(401, 'session')
-  if (Date.now() - s.seen > 3e5) run('UPDATE users SET seen=? WHERE id=?', Date.now(), s.user)
+  if (Date.now() - s.seen > 3e5) { run('UPDATE users SET seen=? WHERE id=?', Date.now(), s.user); run('INSERT OR IGNORE INTO visits VALUES (?,?)', s.user, dayIn(s.tz)) }
   uidOf.set(q, s.user); next()
 })
 const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data) }))
@@ -160,7 +162,7 @@ app.use('/api', () => { throw new Fail(404, 'route') })
 const mod = (p: string) => express.static(resolve('node_modules', p), { maxAge: '7d', index: false })
 app.use('/ocr/core', mod('tesseract.js-core')); app.use('/ocr/worker', mod('tesseract.js/dist'))
 app.use('/ocr/lang', mod('@tesseract.js-data/eng/4.0.0_best_int'), mod('@tesseract.js-data/fra/4.0.0_best_int'))
-if (PROD && existsSync('dist')) { app.use(express.static('dist')); app.use((q, r, n) => (q.method === 'GET' ? r.sendFile(resolve('dist/index.html')) : n())) }
+if (PROD && existsSync('dist')) { app.use(express.static('dist')); app.use((q, r, n) => (q.method === 'GET' ? r.status(404).sendFile(resolve('dist/index.html')) : n())) }
 
 app.use((e: any, _q: Request, r: Response, _n: NextFunction) => {
   const status = e instanceof Fail ? e.status : typeof e.status === 'number' ? e.status : 500

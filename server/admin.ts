@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 
 import { dirname, join, resolve } from 'node:path'
 import { all, db, file, get, hashPass, run, setting, token, tx } from './db'
 import { EMAIL, createUser, ensureSuper } from './users'
-import { streak, type Book, type Profile } from '../shared/logic'
+import { stitches, streak, type Book, type Profile } from '../shared/logic'
 import { addDays, isDate, iso, range } from '../shared/dates'
 
 // ---------- backups ----------
@@ -42,7 +42,7 @@ function restore(from: string, admin: string) {
       if (get('SELECT 1 FROM users WHERE id=?', admin)) run("UPDATE users SET email=?, pass=?, role='super', blocked=0 WHERE id=?", keep.email, keep.pass, admin)
       else { add('users', keep); for (const b of own) { add('books', b); add('members', { book: b.id, user: admin }) } }
       run('UPDATE users SET rev=rev+?', rev + 1); run('UPDATE books SET rev=rev+?', rev + 1)
-      db.exec('DELETE FROM sessions WHERE user NOT IN (SELECT id FROM users)')
+      db.exec('DELETE FROM sessions WHERE user NOT IN (SELECT id FROM users); DELETE FROM visits WHERE user NOT IN (SELECT id FROM users)')
       if (all('PRAGMA main.foreign_key_check').length) throw new Error('that backup is damaged')
     })
   } finally { db.exec('PRAGMA foreign_keys=ON'); db.exec('DETACH old') }
@@ -64,10 +64,12 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
     const joined = days.map(() => 0), active = days.map(() => 0), buys = days.map(() => 0), bump = (a: number[], d: string) => { const i = at.get(d); if (i !== undefined) a[i]++ }
     const spends = new Map<string, number>()
     for (const b of all('SELECT m.user, b.data FROM books b JOIN members m ON m.book=b.id')) for (const p of Object.values((JSON.parse(b.data) as Book).periods)) { spends.set(b.user, (spends.get(b.user) ?? 0) + p.sp.length); for (const s of p.sp) bump(buys, s.d) }
+    const visits = new Map<string, string[]>()
+    for (const v of all('SELECT * FROM visits')) visits.set(v.user, [...(visits.get(v.user) ?? []), v.day])
     const users = all('SELECT id,name,email,role,blocked,created,seen,profile,(SELECT COUNT(*) FROM sessions WHERE user=users.id AND expires>?) devices,(SELECT COUNT(*) FROM friends WHERE ok=1 AND (a=users.id OR b=users.id)) friends FROM users ORDER BY created DESC', Date.now()).map(({ profile, ...u }) => {
-      const p: Profile = JSON.parse(profile), act = [...new Set(p.active)].filter(d => d <= today).sort()
+      const p: Profile = JSON.parse(profile), act = [...new Set([...p.active, ...(visits.get(u.id) ?? [])])].filter(d => d <= today).sort()
       bump(joined, u.created.slice(0, 10)); for (const d of act) bump(active, d)
-      return { ...u, blocked: !!u.blocked, lang: p.lang, purchases: spends.get(u.id) ?? 0, active: act.length, last: act.at(-1) ?? null, streak: streak(p, today) }
+      return { ...u, blocked: !!u.blocked, lang: p.lang, purchases: spends.get(u.id) ?? 0, active: act.length, last: act.at(-1) ?? null, streak: streak(p, today), stitches: stitches(p) }
     })
     r.json({
       days, series: { joined, active, buys }, users,
@@ -93,6 +95,13 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
     r.json({})
   })
   app.post('/api/admin/users/:id/password', (q, r) => { confirm(q); const u = other(q), pass = token().slice(0, 14); run('UPDATE users SET pass=? WHERE id=?', hashPass(pass), u.id); run('DELETE FROM sessions WHERE user=?', u.id); log(q, 'Reset password', u.email); r.json({ pass }) })
+  // Given stitches can be spent, but don't raise the level: that still has to be knitted.
+  app.post('/api/admin/users/:id/stitches', (q, r) => {
+    const u = user(q), n = Math.trunc(+q.body?.n), p: Profile = JSON.parse(u.profile), now = stitches(p)
+    if (!n || Math.abs(n) > 1e6 || now + n > 1e9) throw new Fail(400, 'stitches')
+    const by = Math.max(n, -Math.max(0, now)); p.spent -= by
+    run('UPDATE users SET profile=?, rev=rev+1 WHERE id=?', JSON.stringify(p), u.id); log(q, by < 0 ? `Took ${-by} stitches` : `Gave ${by} stitches`, u.email); r.json({ stitches: now + by })
+  })
   app.post('/api/admin/users/:id/logout', (q, r) => { const u = other(q); run('DELETE FROM sessions WHERE user=?', u.id); log(q, 'Logged out every device', u.email); r.json({}) })
   app.post('/api/admin/users/:id/delete', (q, r) => { confirm(q); const u = other(q); tx(() => { run('DELETE FROM users WHERE id=?', u.id); orphans() }); log(q, 'Deleted account', u.email); r.json({}) })
 

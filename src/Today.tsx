@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { addDays, daysBetween, monday } from '../shared/dates'
+import { addDays, daysBetween, isDate, monday } from '../shared/dates'
 import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, level, makeQuests, num, openSkein, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
 import { seasonPatterns } from '../shared/patterns'
 import { cells, baseColor, paintRow, paintScarf, type Anim, type Geo } from './knit'
@@ -10,13 +10,15 @@ import { meow } from './meow'
 import { Ball, Knit, Modal, PatternArt } from './ui'
 import { PlanForm } from './Plan'
 
+const dayInUrl = () => { const d = new URLSearchParams(location.hash.split('?')[1] ?? '').get('d'); return isDate(d) ? d : null }
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
-  const [sel, setSel] = useState(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('d') ?? s.today), [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null)
+  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null)
   const [plan, setPlan] = useState(false), [pics, setPics] = useState(false), [anim, setAnim] = useState<Anim | null>(null)
-  const input = useRef<HTMLInputElement>(null), geo = useRef<Geo | null>(null), prev = useRef(s.today), raf = useRef(0)
-  useEffect(() => { if (prev.current !== s.today) { if (sel === prev.current) setSel(s.today); prev.current = s.today } }, [s.today])
-  useEffect(() => { setSel(app().today); setEdit(null); setAmt('') }, [bookId()])
+  const input = useRef<HTMLInputElement>(null), geo = useRef<Geo | null>(null), raf = useRef(0)
+  // The day being looked at is part of the address, so back, forward, reload and links all work. No day means today.
+  useEffect(() => { const f = () => { const d = dayInUrl(); setAt(d); setEdit(id => (Object.values(book().periods).some(q => q.sp.some(i => i.id === id && i.d === (d ?? app().today))) ? id : null)) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  useEffect(() => { setEdit(null); setAmt('') }, [bookId()])
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
   // The day being looked at decides the month, so yesterday stays reachable after a new month starts.
   const p = cur && (Object.values(b.periods).find(q => q.from <= sel && sel <= q.end) ?? cur)
@@ -48,7 +50,7 @@ export function Today() {
     setAmt(''); setNote(''); setEdit(null); setHint(null)
   }
   const fill = (e: { a: number; c: Cat; n: string }) => { setAmt(e.a ? String(e.a) : ''); setNote(e.n); setHint(e.c); if (!e.a) toast(t('readNo')); input.current?.focus() }
-  const go = (d: string) => { setSel(d); setEdit(null) }
+  const open = (d: string) => { location.hash = d === s.today ? '#/today' : '#/today?d=' + d }, go = (d: string) => { open(d); setEdit(null) }
 
   const say = G ? (() => { const y = G.at[day], l = y.allow - y.spent, nx = rest ? Math.max(0, y.after / rest) : 0; return l >= -.005 ? t('sayLeaves', { a: m(Math.max(0, l)) }) : t('sayOver', { a: m(-l), b: m(nx) }) })()
     : x.mended ? t('sayMended') : x.over ? t('sayWasOver', { a: m(-left), b: m(rest ? Math.max(0, x.after / rest) : 0) }) : x.closed ? (rest ? t('sayDone', { a: m(Math.max(0, x.after / rest)) }) : t('sayEnd', { a: m(C.left) })) : x.spent ? t('saySpent', { a: m(x.spent), b: m(x.allow) }) : t('sayFresh')
@@ -87,7 +89,7 @@ export function Today() {
       <div className="stack"><Quests />
       <section><h2>{t('where')}</h2>{story(p, s.today).cats.map((c, _, l) => <div className="bar" key={c.c}><span>{t(c.c)}</span><span><i style={{ width: c.a / l[0].a * 100 + '%', background: COL[c.c] }} /></span><b>{m(c.a)}</b></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</section></div>
       <div className="stack"><Bills /><Afford />
-      <section><h2>{t('every')}</h2><div className="list" tabIndex={p.sp.length > 9 ? 0 : undefined}>{[...p.sp].sort((x, y) => (x.d === y.d ? (y.id > x.id ? 1 : -1) : y.d > x.d ? 1 : -1)).map(i => <div className="it" key={i.id}><i style={{ background: COL[i.c] }} /><span>{i.n || t(i.c)}<small>{dShort(i.d)}</small></span><b dir="ltr">{n2(i.a)}</b><button className="text" onClick={() => { setEdit(i.id); setSel(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setHint(null); input.current?.focus() }}>{t('edit')}</button><button className="text" onClick={() => { if (editId === i.id) { setEdit(null); setAmt('') } const k = p.start; changeBook(d => { const q = d.periods[k]; if (q) q.sp = q.sp.filter(z => z.id !== i.id) }); toast(t('tRemoved'), () => changeBook(d => { d.periods[k]?.sp.push(i) })) }}>{t('remove')}</button></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</div></section></div>
+      <section><h2>{t('every')}</h2><div className="list" tabIndex={p.sp.length > 9 ? 0 : undefined}>{[...p.sp].sort((x, y) => (x.d === y.d ? (y.id > x.id ? 1 : -1) : y.d > x.d ? 1 : -1)).map(i => <div className="it" key={i.id}><i style={{ background: COL[i.c] }} /><span>{i.n || t(i.c)}<small>{dShort(i.d)}</small></span><b dir="ltr">{n2(i.a)}</b><button className="text" onClick={() => { setEdit(i.id); open(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setHint(null); input.current?.focus() }}>{t('edit')}</button><button className="text" onClick={() => { if (editId === i.id) { setEdit(null); setAmt('') } const k = p.start; changeBook(d => { const q = d.periods[k]; if (q) q.sp = q.sp.filter(z => z.id !== i.id) }); toast(t('tRemoved'), () => changeBook(d => { d.periods[k]?.sp.push(i) })) }}>{t('remove')}</button></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</div></section></div>
     </div></div>
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}><PlanForm done={() => setPlan(false)} /></Modal>
     <Modal open={pics} onClose={() => setPics(false)} title={t('choosePic')} wide><div className="cards">{deck(pr, s.today).map(id => <button key={id} className="card" aria-pressed={id === picId} onClick={() => { const k = p.start, w = slot.w; changeBook(d => { d.periods[k].pics[w] = id }); setPics(false) }}><PatternArt id={id} look={pr.look} /><span className="cname">{t('p_' + id)}</span>{seasonPatterns(s.today).includes(id) && <small>{t('season')}</small>}</button>)}</div></Modal>
