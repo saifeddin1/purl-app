@@ -1,3 +1,4 @@
+import { visit } from './route'
 import { useSyncExternalStore } from 'react'
 import { iso } from '../shared/dates'
 import { choosePicture, current, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
@@ -67,7 +68,7 @@ export async function refresh() {
   try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); set({ user: d.user, banner: d.banner, offline: false }); tidyUp() }
   catch (e) { const x = e as ApiError; if (x.status === 401) set({ user: null, ready: true }); else { set({ offline: true }); if (!s.ready) setTimeout(refresh, 3000) } }
 }
-export async function logout() { await api('POST', '/logout', {}).catch(() => {}); location.hash = ''; set({ user: null }) }
+export async function logout() { await api('POST', '/logout', {}).catch(() => {}); set({ user: null }); visit('/') }
 
 export const changeProfile = (f: Fn<Profile>) => { prof.change(f); set({}) }
 /** After any change: choose this week's picture if it has none, then pay out what has been earned. */

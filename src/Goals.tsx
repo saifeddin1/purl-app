@@ -1,3 +1,4 @@
+import { visit } from './route'
 import { useState } from 'react'
 import { daysBetween } from '../shared/dates'
 import { CATS, COL, current, num, round, uid, type Cat, type Goal } from '../shared/logic'
@@ -8,7 +9,7 @@ import { Knit } from './ui'
 
 const sum = (g: Goal) => round(g.adds.reduce((s, x) => s + x.a, 0))
 export function Goals() {
-  const s = useApp(), b = book(), p = current(b, s.today), preset = new URLSearchParams(location.hash.split('?')[1] ?? '').get('t') ?? ''
+  const s = useApp(), b = book(), p = current(b, s.today), preset = new URLSearchParams(location.search).get('t') ?? ''
   const [n, setN] = useState(''), [target, setT] = useState(preset), [by, setBy] = useState(''), [c, setC] = useState<Cat>('fun'), [show, setShow] = useState(!!preset || !b.goals.length)
   const month = p ? round(b.goals.flatMap(g => g.adds).filter(x => x.d >= p.start && x.d <= p.end).reduce((a, x) => a + x.a, 0)) : 0
   return <>
@@ -19,7 +20,7 @@ export function Goals() {
     </div></div>
     {show && <div className="band alt"><div className="in narrow"><h2>{t('newGoal')}</h2><form className="form" onSubmit={e => {
       e.preventDefault(); const a = num(target); if (!a || !n.trim()) return
-      const g: Goal = { id: uid(), n: n.trim().slice(0, 40), target: a, c, adds: [], ...(by ? { by } : {}) }; changeBook(d => void d.goals.push(g)); setN(''); setT(''); setBy(''); setShow(false); if (preset) history.replaceState(null, '', '#/goals')
+      const g: Goal = { id: uid(), n: n.trim().slice(0, 40), target: a, c, adds: [], ...(by ? { by } : {}) }; changeBook(d => void d.goals.push(g)); setN(''); setT(''); setBy(''); setShow(false); if (preset) visit('/goals', true)
     }}><label>{t('goalName')}<input id="gname" maxLength={40} placeholder={t('goalPh')} value={n} onChange={e => setN(e.target.value)} /></label>
       <div className="two eq"><label>{t('target')} ({b.cur})<input id="gtarget" inputMode="decimal" placeholder="0" value={target} onChange={e => setT(e.target.value)} /></label><label>{t('by')}<input id="gby" type="date" min={s.today} value={by} onChange={e => setBy(e.target.value)} /></label></div>
       <fieldset><legend>{t('wool')}</legend><div className="row">{CATS.map(k => <button type="button" key={k} className="dot" style={{ background: COL[k] }} aria-label={t(k)} aria-pressed={c === k} onClick={() => setC(k)} />)}</div></fieldset>

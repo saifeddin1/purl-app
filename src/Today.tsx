@@ -1,3 +1,4 @@
+import { onRoute, visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { addDays, daysBetween, isDate, monday } from '../shared/dates'
 import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, level, makeQuests, num, openSkein, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
@@ -10,14 +11,14 @@ import { meow } from './meow'
 import { Ball, Knit, Modal, PatternArt } from './ui'
 import { PlanForm } from './Plan'
 
-const dayInUrl = () => { const d = new URLSearchParams(location.hash.split('?')[1] ?? '').get('d'); return isDate(d) ? d : null }
+const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d'); return isDate(d) ? d : null }
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
   const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null)
   const [plan, setPlan] = useState(false), [pics, setPics] = useState(false), [anim, setAnim] = useState<Anim | null>(null)
   const input = useRef<HTMLInputElement>(null), geo = useRef<Geo | null>(null), raf = useRef(0)
   // The day being looked at is part of the address, so back, forward, reload and links all work. No day means today.
-  useEffect(() => { const f = () => { const d = dayInUrl(); setAt(d); setEdit(id => (Object.values(book().periods).some(q => q.sp.some(i => i.id === id && i.d === (d ?? app().today))) ? id : null)) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  useEffect(() => { const f = () => { const d = dayInUrl(); setAt(d); setEdit(id => (Object.values(book().periods).some(q => q.sp.some(i => i.id === id && i.d === (d ?? app().today))) ? id : null)) }; return onRoute(f) }, [])
   useEffect(() => { setEdit(null); setAmt('') }, [bookId()])
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
   // The day being looked at decides the month, so yesterday stays reachable after a new month starts.
@@ -50,7 +51,7 @@ export function Today() {
     setAmt(''); setNote(''); setEdit(null); setHint(null)
   }
   const fill = (e: { a: number; c: Cat; n: string }) => { setAmt(e.a ? String(e.a) : ''); setNote(e.n); setHint(e.c); if (!e.a) toast(t('readNo')); input.current?.focus() }
-  const open = (d: string) => { location.hash = d === s.today ? '#/today' : '#/today?d=' + d }, go = (d: string) => { open(d); setEdit(null) }
+  const open = (d: string) => { visit(d === s.today ? '/today' : '/today?d=' + d) }, go = (d: string) => { open(d); setEdit(null) }
 
   const say = G ? (() => { const y = G.at[day], l = y.allow - y.spent, nx = rest ? Math.max(0, y.after / rest) : 0; return l >= -.005 ? t('sayLeaves', { a: m(Math.max(0, l)) }) : t('sayOver', { a: m(-l), b: m(nx) }) })()
     : x.mended ? t('sayMended') : x.over ? t('sayWasOver', { a: m(-left), b: m(rest ? Math.max(0, x.after / rest) : 0) }) : x.closed ? (rest ? t('sayDone', { a: m(Math.max(0, x.after / rest)) }) : t('sayEnd', { a: m(C.left) })) : x.spent ? t('saySpent', { a: m(x.spent), b: m(x.allow) }) : t('sayFresh')
@@ -177,5 +178,5 @@ function Afford() {
   return <section id="afford"><h2>{t('afford')}</h2><p className="dimt">{t('affordHint')}</p>
     <div className="log"><label>{t('amount')}<input id="aff" inputMode="decimal" placeholder="0" value={v} onChange={e => setV(e.target.value)} /></label><label>{t('onDay')}<input id="affd" type="date" min={s.today} max={p.end} value={day} onChange={e => setD(e.target.value)} /></label></div>
     {r && <div className={'verdict ' + r.kind} aria-live="polite"><p>{r.kind === 'yes' ? t('a_yes') : r.kind === 'no' ? t('a_no', { x: m(r.short) }) : t('a_' + r.kind, { a: m(r.before), b: m(r.after) })}</p>
-      {(r.kind === 'no' || r.kind === 'hard') && <>{r.months > 0 && <p>{t('a_goal', { n: r.months })}</p>}<a className="btn line" href={`#/goals?t=${a}`}>{t('makeGoal')}</a></>}</div>}</section>
+      {(r.kind === 'no' || r.kind === 'hard') && <>{r.months > 0 && <p>{t('a_goal', { n: r.months })}</p>}<a className="btn line" href={`/goals?t=${a}`}>{t('makeGoal')}</a></>}</div>}</section>
 }

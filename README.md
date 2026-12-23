@@ -25,7 +25,7 @@ Accounts on port 5173 and 3001 share the same database, `data/purl.db`. Back up 
 
 ## Superadmin
 
-The first start creates a superadmin if there is none. Its login is written to `superadmin.txt` beside the database (`data/superadmin.txt`), a private file that deletes itself once the password is changed. Log in and the dashboard opens at `#/admin`: people, activity, backups, announcements and sign-up.
+The first start creates a superadmin if there is none. Its login is written to `superadmin.txt` beside the database (`data/superadmin.txt`), a private file that deletes itself once the password is changed. Log in and the dashboard opens at `/admin`: people, activity, backups, announcements and sign-up.
 
 To choose the login yourself, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (12 characters or more) before the first start. If that email already has an account, it becomes the superadmin and keeps its password.
 

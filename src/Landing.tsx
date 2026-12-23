@@ -41,7 +41,7 @@ function TryIt({ today }: { today: string }) {
   </div>
 }
 
-const Start = () => <a className="btn pri cta" href="#/signup">{t('l_cta')}</a>
+const Start = () => <a className="btn pri cta" href="/signup">{t('l_cta')}</a>
 export function Landing() {
   const s = useApp(), p = sample(s.today)
   return <div className="landing">
@@ -71,6 +71,6 @@ export function Landing() {
 
     <footer className="band foot"><div className="in row between"><span className="logo">Purl</span>
       <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}</div>
-      <a className="btn text" href="#/login">{t('login')}</a></div></footer>
+      <a className="btn text" href="/login">{t('login')}</a></div></footer>
   </div>
 }

@@ -1,3 +1,4 @@
+import { isPage } from './routes'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as L from './logic'
@@ -100,4 +101,9 @@ test('repeated purchases are offered even when the amount changes', () => {
   assert.deepEqual(at(s('2027-01-02', 2, 'cafe', 'Latte'), s('2027-01-03', 2, 'food', 'Latte')), [])
   const p = book(period({ sp: [s('2027-01-02', 2, 'cafe'), s('2027-01-03', 2, 'cafe')] })); p.pins.push({ id: 'x', n: '', a: 2, c: 'cafe' })
   assert.deepEqual(L.repeats(p, '2027-01-20'), [])
+})
+
+test('real pages are known and anything else is not', () => {
+  for (const p of ['/', '/index.html', '/today', '/today/', '/admin', '/gift/abc', '/join/abc']) assert.equal(isPage(p), true, p)
+  for (const p of ['/nonsense', '/today/x', '/gift', '/join/', '/gift/a/b', '//today', '/Today']) assert.equal(isPage(p), false, p)
 })

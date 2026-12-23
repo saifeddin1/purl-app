@@ -1,3 +1,4 @@
+import { visit } from './route'
 import { useCallback, useEffect, useState } from 'react'
 import { GIFT_PRICE, stitches } from '../shared/logic'
 import { pattern } from '../shared/patterns'
@@ -5,8 +6,8 @@ import { api, changeProfile, me, profile, toast, useApp } from './store'
 import { errText, t } from './i18n'
 import { LinkBox, PatternArt } from './ui'
 
-const link = (p: string) => `${location.origin}/#/${p}`
-export async function join(code: string) { await api('POST', '/friends', { code }); toast(t('joined')); location.hash = '#/together' }
+const link = (p: string) => `${location.origin}/${p}`
+export async function join(code: string) { await api('POST', '/friends', { code }); toast(t('joined')); visit('/together') }
 
 interface Friend { id: string; name: string; today: boolean; streak: number; together: number }
 export function Together() {
@@ -35,5 +36,5 @@ export function GiftPage({ code }: { code: string }) {
   useEffect(() => { api('GET', '/gifts/' + encodeURIComponent(code)).then(setG).catch(e => setErr(errText(e))) }, [code])
   const look = s.user ? profile().look : { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' }
   return <div className="band"><div className="in narrow giftpage">{err ? <p className="big">{err}</p> : g && <><h1>{t('giftFrom', { w: g.from })}</h1><PatternArt id={g.pattern} look={look} /><p className="big">{t('p_' + g.pattern)}</p>
-    {!s.user ? <p>{t('giftLogin')}</p> : <button className="pri" id="keep" onClick={async () => { try { const r = await api('POST', `/gifts/${encodeURIComponent(code)}/claim`, {}), had = profile().owned.includes(r.pattern); if (!had) changeProfile(p => { if (!p.owned.includes(r.pattern)) p.owned.push(r.pattern) }); toast(had ? t('hadIt') : t('gotPattern', { p: t('p_' + r.pattern) })); location.hash = '#/shop' } catch (e) { setErr(errText(e)) } }}>{t('keepIt')}</button>}</>}</div></div>
+    {!s.user ? <p>{t('giftLogin')}</p> : <button className="pri" id="keep" onClick={async () => { try { const r = await api('POST', `/gifts/${encodeURIComponent(code)}/claim`, {}), had = profile().owned.includes(r.pattern); if (!had) changeProfile(p => { if (!p.owned.includes(r.pattern)) p.owned.push(r.pattern) }); toast(had ? t('hadIt') : t('gotPattern', { p: t('p_' + r.pattern) })); visit('/shop') } catch (e) { setErr(errText(e)) } }}>{t('keepIt')}</button>}</>}</div></div>
 }

@@ -1,3 +1,4 @@
+import { isPage } from '../shared/routes'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -162,7 +163,7 @@ app.use('/api', () => { throw new Fail(404, 'route') })
 const mod = (p: string) => express.static(resolve('node_modules', p), { maxAge: '7d', index: false })
 app.use('/ocr/core', mod('tesseract.js-core')); app.use('/ocr/worker', mod('tesseract.js/dist'))
 app.use('/ocr/lang', mod('@tesseract.js-data/eng/4.0.0_best_int'), mod('@tesseract.js-data/fra/4.0.0_best_int'))
-if (PROD && existsSync('dist')) { app.use(express.static('dist')); app.use((q, r, n) => (q.method === 'GET' ? r.status(404).sendFile(resolve('dist/index.html')) : n())) }
+if (PROD && existsSync('dist')) { app.use(express.static('dist')); app.use((q, r, n) => (q.method === 'GET' ? r.status(isPage(q.path) ? 200 : 404).sendFile(resolve('dist/index.html')) : n())) }
 
 app.use((e: any, _q: Request, r: Response, _n: NextFunction) => {
   const status = e instanceof Fail ? e.status : typeof e.status === 'number' ? e.status : 500

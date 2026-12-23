@@ -1,3 +1,4 @@
+import { visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { current, readBackup, setPayday } from '../shared/logic'
 import { api, book, changeBook, changeProfile, info, logout, me, profile, set, toast, useApp } from './store'
@@ -38,6 +39,6 @@ export function Settings() {
       {install && <button className="line" onClick={() => { install.prompt(); install = null; set({}) }}>{t('installApp')}</button>}</section>
     <section><h2>{t('account')}</h2><p><bdi>{me().email}</bdi></p><button className="line" id="logout" onClick={() => logout()}>{t('logout')}</button>
       <details><summary>{t('changePw')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/password', { password: old, next: nw }); setOld(''); setNw(''); toast(t('pwChanged')) })}><input hidden readOnly autoComplete="username" value={me().email} /><label>{t('oldPw')}<input id="oldpw" type="password" autoComplete="current-password" value={old} onChange={e => setOld(e.target.value)} /></label><label>{t('newPw')}<input id="newpw" type="password" autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} /><small>{t('pwHint')}</small></label><div><button className="pri">{t('changePw')}</button></div></form></details>
-      <details><summary>{t('deleteAcc')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/delete-account', { password: del }); location.hash = ''; set({ user: null }) })}><p>{t('deleteHint')}</p><label>{t('password')}<input id="delpw" type="password" autoComplete="current-password" value={del} onChange={e => setDel(e.target.value)} /></label><div><button className="line hot">{t('deleteAcc')}</button></div></form></details></section>
+      <details><summary>{t('deleteAcc')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/delete-account', { password: del }); set({ user: null }); visit('/') })}><p>{t('deleteHint')}</p><label>{t('password')}<input id="delpw" type="password" autoComplete="current-password" value={del} onChange={e => setDel(e.target.value)} /></label><div><button className="line hot">{t('deleteAcc')}</button></div></form></details></section>
   </div></div>
 }
