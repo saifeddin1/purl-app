@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { calc, level, stitches } from '../shared/logic'
-import { api, enter, info, profile, set, useApp } from './store'
+import { api, enter, profile, set, useApp } from './store'
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
 import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
@@ -31,7 +31,7 @@ export function App() {
   return <>
     <header className="top"><div className="in"><a className="logo" href={s.user ? '#/today' : '#/'}>Purl</a>
       {s.user ? <><nav aria-label="Purl">{TABS.map(([k, n, d]) => <a key={k} href={'#/' + k} aria-current={here === k ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg><span>{t(n)}</span></a>)}</nav>
-        <div className="me">{info().members.length > 1 && <a href="#/together" className="bookname">{info().name}</a>}<a href="#/shop" className="purse" title={t('level', { n: level(profile()) + 1 })}><b>{stitches(profile())}</b> {t('stitchesL')}</a><ThemeSwitch /><a href="#/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5" /></svg></a></div></>
+        <div className="me"><a href="#/shop" className="purse" title={t('level', { n: level(profile()) + 1 })}><b>{stitches(profile())}</b> {t('stitchesL')}</a><ThemeSwitch /><a href="#/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5" /></svg></a></div></>
         : landing ? <div className="row"><ThemeSwitch /><a className="btn text" href="#/login">{t('login')}</a><a className="btn pri wide-only" href="#/signup">{t('l_cta')}</a></div>
         : <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}<ThemeSwitch /></div>}</div></header>
     {s.user && s.offline && <p className="offline" role="alert">{t('notSaved')}</p>}

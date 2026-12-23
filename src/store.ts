@@ -3,7 +3,7 @@ import { iso } from '../shared/dates'
 import { choosePicture, current, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null }
-export interface BookInfo { id: string; name: string; code: string | null; members: { id: string; name: string }[] }
+export interface BookInfo { id: string; name: string }
 export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message) } }
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response
@@ -58,7 +58,7 @@ type Server = { user: User; profile: { rev: number; data: Profile }; books: (Boo
 export function takeBooks(list: Server['books']) {
   const next: typeof docs = {}
   for (const b of list) { const o = docs[b.id]; if (o) { o.take(b.data, b.rev); next[b.id] = o } else next[b.id] = new Doc('/books/' + b.id, b.data, b.rev) }
-  docs = next; set({ info: list.map(({ id, name, code, members }) => ({ id, name, code, members })) })
+  docs = next; set({ info: list.map(({ id, name }) => ({ id, name })) })
 }
 export function enter(d: Server) {
   prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, ready: true }); tidyUp()
@@ -95,6 +95,5 @@ export function toast(t: string, undo?: () => void) { clearTimeout(timer); set({
 export const me = () => s.user!
 
 setInterval(() => { const t = iso(new Date()); if (t !== s.today) { set({ today: t }); if (s.user) tidyUp() } }, 20000)
-setInterval(() => { if (s.user && document.visibilityState === 'visible' && s.info.some(b => b.members.length > 1 || b.code)) void refresh() }, 8000)
 addEventListener('focus', () => { if (s.user) void refresh() })
 addEventListener('beforeunload', e => { if (s.user && pending()) e.preventDefault() })

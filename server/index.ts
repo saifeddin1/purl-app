@@ -9,7 +9,7 @@ import { PATTERNS } from '../shared/patterns'
 const PROD = process.env.NODE_ENV === 'production', PORT = +(process.env.PORT ?? 3001), DAY = 864e5
 const app = express()
 app.disable('x-powered-by')
-if (process.env.TRUST_PROXY) app.set('trust proxy', 1)
+if (process.env.TRUST_PROXY) app.set('trust proxy', +process.env.TRUST_PROXY || 1)
 app.use((_q, r, n) => { r.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' }); n() })
 app.use(express.json({ limit: '2mb' }))
 
@@ -87,8 +87,7 @@ app.use('/api', (q: Request, _r: Response, next: NextFunction) => {
   if (!s) throw new Fail(401, 'session')
   uidOf.set(q, s.user); next()
 })
-const people = (b: string) => all('SELECT users.id, name FROM members JOIN users ON users.id=members.user WHERE book=?', b)
-const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, code: b.code, rev: b.rev, data: JSON.parse(b.data), members: people(b.id) }))
+const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data) }))
 function state(id: string) {
   const u = get('SELECT * FROM users WHERE id=?', id)!
   return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget }, profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
@@ -110,35 +109,14 @@ app.put('/api/books/:id', (q, r) => {
   if (run('UPDATE books SET data=?, rev=rev+1 WHERE id=? AND rev=?', JSON.stringify(d), b.id, +q.body.rev).changes) return void r.json({ rev: +q.body.rev + 1 })
   r.status(409).json({ rev: b.rev, data: JSON.parse(b.data) })
 })
-app.post('/api/books', (q, r) => {
-  if (books(me(q)).length >= 10) throw new Fail(400, 'many')
-  const id = uid(), b = newBook(text(q.body?.cur, 4) || 'TND')
-  tx(() => { run('INSERT INTO books (id,name,data) VALUES (?,?,?)', id, text(q.body?.name, 40) || 'Purl', JSON.stringify(b)); run('INSERT INTO members VALUES (?,?)', id, me(q)) })
-  r.json({ id, books: books(me(q)) })
-})
-app.post('/api/books/:id/invite', (q, r) => { const b = mine(q), c = b.code ?? code(); if (!b.code) run('UPDATE books SET code=? WHERE id=?', c, b.id); r.json({ code: c }) })
-app.delete('/api/books/:id/invite', (q, r) => { run('UPDATE books SET code=NULL WHERE id=?', mine(q).id); r.json({}) })
-app.post('/api/join', (q, r) => {
-  limit('join:' + me(q), 20)
-  const b = get('SELECT id FROM books WHERE code=?', text(q.body?.code, 20).toUpperCase())
-  if (!b) throw new Fail(404, 'invite')
-  if (people(b.id).length >= 6) throw new Fail(400, 'full')
-  run('INSERT OR IGNORE INTO members VALUES (?,?)', b.id, me(q)); r.json({ id: b.id, books: books(me(q)) })
-})
 const orphans = () => run('DELETE FROM books WHERE id NOT IN (SELECT book FROM members)')
-app.post('/api/books/:id/leave', (q, r) => {
-  const b = mine(q)
-  if (books(me(q)).length < 2) throw new Fail(400, 'last')
-  tx(() => { run('DELETE FROM members WHERE book=? AND user=?', b.id, me(q)); orphans() }); r.json({ books: books(me(q)) })
-})
-
 // ---------- friends: they see that you showed up, never what you spent ----------
 const day = (q: Request) => (/^\d{4}-\d\d-\d\d$/.test(String(q.query.today)) ? String(q.query.today) : iso(new Date()))
 app.get('/api/friends', (q, r) => {
   const today = day(q), mineP: Profile = JSON.parse(get('SELECT profile FROM users WHERE id=?', me(q))!.profile)
-  const rows = all('SELECT f.ok, f.a, u.id, u.name, u.profile FROM friends f JOIN users u ON u.id = CASE WHEN f.a=? THEN f.b ELSE f.a END WHERE f.a=? OR f.b=?', me(q), me(q), me(q))
+  const rows = all('SELECT u.id, u.name, u.profile FROM friends f JOIN users u ON u.id = CASE WHEN f.a=? THEN f.b ELSE f.a END WHERE f.ok=1 AND (f.a=? OR f.b=?)', me(q), me(q), me(q))
   const both = (x: Profile) => { const a = new Set(mineP.active), i = new Set([...mineP.active, ...mineP.frozen]), j = new Set([...x.active, ...x.frozen]); return { active: x.active.filter(d => a.has(d)), frozen: [...i].filter(d => j.has(d)) } }
-  r.json(rows.map(f => { const p: Profile = JSON.parse(f.profile); return f.ok ? { id: f.id, name: f.name, state: 'friend', today: p.active.includes(today), streak: streak(p, today), together: streak(both(p), today) } : { id: f.id, name: f.name, state: f.a === me(q) ? 'sent' : 'asked' } }))
+  r.json(rows.map(f => { const p: Profile = JSON.parse(f.profile); return { id: f.id, name: f.name, today: p.active.includes(today), streak: streak(p, today), together: streak(both(p), today) } }))
 })
 app.post('/api/friends', (q, r) => {
   limit('friend:' + me(q), 30)
@@ -146,11 +124,11 @@ app.post('/api/friends', (q, r) => {
   if (!u) throw new Fail(404, 'friend')
   if (u.id === me(q)) throw new Fail(400, 'self')
   const f = get('SELECT * FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)', me(q), u.id, u.id, me(q))
-  if (f && f.a === u.id) run('UPDATE friends SET ok=1 WHERE a=? AND b=?', f.a, f.b)
-  else if (!f) run('INSERT INTO friends (a,b) VALUES (?,?)', me(q), u.id)
+  // Handing out your code or link is the yes, so there is nothing left to accept.
+  if (f) run('UPDATE friends SET ok=1 WHERE a=? AND b=?', f.a, f.b)
+  else run('INSERT INTO friends (a,b,ok) VALUES (?,?,1)', me(q), u.id)
   r.json({})
 })
-app.post('/api/friends/:id/accept', (q, r) => { if (!run('UPDATE friends SET ok=1 WHERE a=? AND b=?', q.params.id, me(q)).changes) throw new Fail(404, 'friend'); r.json({}) })
 app.delete('/api/friends/:id', (q, r) => { run('DELETE FROM friends WHERE (a=? AND b=?) OR (a=? AND b=?)', me(q), q.params.id, q.params.id, me(q)); r.json({}) })
 
 // ---------- gifts ----------
