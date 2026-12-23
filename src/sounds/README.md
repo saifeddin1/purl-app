@@ -4,11 +4,10 @@ Short mp3 files. The start of the name decides when a sound plays, see `src/meow
 `touch-*` when touched, `happy-*` when touched or a row is finished, `upset-*` when over budget.
 Put `purr` in the name of a purr, so the mouth stays shut.
 
-Recordings to add, from Pixabay (Content License: free to use in an app, no credit needed).
-Pixabay's Download button has a human check, so a person has to download these.
-Trim to about 2 seconds and level the volume before adding them.
+The recordings are from Pixabay (Content License: free to use in an app, no credit needed),
+trimmed to one sound each and levelled in volume.
 
-| Save as | Page |
+| File | Page |
 |---|---|
 | touch-1 | https://pixabay.com/sound-effects/nature-cat-meow-401729/ |
 | touch-2 | https://pixabay.com/sound-effects/nature-meowing-cat-401728/ |

@@ -127,8 +127,8 @@ function CatCorner({ done }: { done: boolean }) {
   const s = useApp(), pr = profile(), [pet, setPet] = useState(0), [, tick] = useState(0), hour = new Date().getHours()
   const last = sorted(book()).find(p => p.end < s.today && p.sp.length), scarf = last ? story(last, s.today).cats.slice(0, 3).map(c => c.c) : null
   useEffect(() => { const x = setTimeout(() => tick(n => n + 1), 5200); return () => clearTimeout(x) }, [s.play, pet])
-  const now = Date.now(), mood = now - pet < 3000 ? 'happy' : now - s.play < 5000 ? s.feel : hour >= 23 || hour < 6 ? 'sleep' : 'idle'
-  const line = now - pet < 3000 ? 'catPet' : mood === 'play' ? 'catPlay' : mood === 'sad' ? 'catSad' : mood === 'sleep' ? 'catSleep' : done ? 'catDone' : 'catHi'
+  const now = Date.now(), petted = now - pet < 3000 && pet > s.play, mood = petted ? 'happy' : now - s.play < 5000 ? s.feel : hour >= 23 || hour < 6 ? 'sleep' : 'idle'
+  const line = petted ? 'catPet' : mood === 'play' ? 'catPlay' : mood === 'sad' ? 'catSad' : mood === 'sleep' ? 'catSleep' : done ? 'catDone' : 'catHi'
   return <div className="cat"><button aria-label={pr.cat || t('theCat')} onClick={() => { setPet(Date.now()); meow('touch') }}><CatArt mood={mood} scarf={scarf} /></button><div>{pr.cat ? <strong>{pr.cat}</strong> : <CatName />}<p>{t(line)}{line === 'catHi' && last ? ' ' + t('catScarf', { m: dMonth(last.start) }) : ''}</p></div></div>
 }
 export function CatName() { const [v, set] = useState(profile().cat); return <form className="inline" onSubmit={e => { e.preventDefault(); const n = v.trim().slice(0, 20); if (n) changeProfile(p => { p.cat = n }) }}><input id="catname" aria-label={t('catName')} placeholder={t('catName')} maxLength={20} value={v} onChange={e => set(e.target.value)} /><button className="line">{t('saveBtn')}</button></form> }
