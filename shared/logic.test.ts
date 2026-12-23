@@ -91,3 +91,13 @@ test('backup round trip, old Purl data and rubbish', () => {
   for (const x of ['', '{}', '[]', 'null', '{"purl":1,"book":{"periods":{"a":{}}}}']) assert.equal(L.readBackup(x), null)
 })
 test('seasons', () => { assert.equal(seasonOf('2027-02-15'), 'ramadan'); assert.equal(seasonOf('2027-03-10'), 'eid'); assert.equal(seasonOf('2027-07-10'), 'summer'); assert.equal(seasonOf('2027-04-20'), '') })
+
+test('repeated purchases are offered even when the amount changes', () => {
+  const at = (...sp: L.Spend[]) => L.repeats(book(period({ sp })), '2027-01-20').map(x => [x.n, x.a, x.c])
+  assert.deepEqual(at(s('2027-01-05', 3, 'cafe')), [])
+  assert.deepEqual(at(s('2027-01-05', 3, 'cafe'), s('2027-01-05', 4.5, 'cafe')), [['', 4.5, 'cafe']])
+  assert.deepEqual(at(s('2027-01-02', 2, 'cafe', 'Latte'), s('2027-01-03', 2, 'cafe', 'latte '), s('2027-01-04', 9, 'cafe', 'Latte')), [['latte ', 2, 'cafe']])
+  assert.deepEqual(at(s('2027-01-02', 2, 'cafe', 'Latte'), s('2027-01-03', 2, 'food', 'Latte')), [])
+  const p = book(period({ sp: [s('2027-01-02', 2, 'cafe'), s('2027-01-03', 2, 'cafe')] })); p.pins.push({ id: 'x', n: '', a: 2, c: 'cafe' })
+  assert.deepEqual(L.repeats(p, '2027-01-20'), [])
+})

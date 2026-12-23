@@ -215,14 +215,19 @@ export function questState(q: Quest, week: string, pr: Profile, b: Book, today: 
 export const collectQuest = (pr: Profile, week: string, q: Quest) => claim(pr, `quest:${week}:${q.id}`, q.pay)
 
 // ---------- quick add ----------
+/** The same note and wool twice in 45 days is a repeat, whatever it cost. It offers the usual amount, or the latest when none stands out. */
 export function repeats(b: Book, today: string): Pin[] {
-  const m = new Map<string, Pin & { k: number }>()
-  for (const p of Object.values(b.periods)) for (const s of p.sp) if (daysBetween(s.d, today) <= 45) {
-    const key = [(s.n ?? '').toLowerCase(), s.a, s.c].join('|'), v = m.get(key) ?? { id: key, n: s.n ?? '', a: s.a, c: s.c, k: 0 }
-    v.k++; m.set(key, v)
+  const m = new Map<string, Spend[]>()
+  for (const p of sorted(b)) for (const s of p.sp) if (daysBetween(s.d, today) <= 45) {
+    const key = [(s.n ?? '').trim().toLowerCase(), s.c].join('|')
+    m.set(key, [...(m.get(key) ?? []), s])
   }
-  const pinned = new Set(b.pins.map(x => [x.n.toLowerCase(), x.a, x.c].join('|')))
-  return [...m.values()].filter(v => v.k >= 2 && !pinned.has(v.id)).sort((x, y) => y.k - x.k).slice(0, 4)
+  const id = (x: { n: string; a: number; c: Cat }) => [x.n.trim().toLowerCase(), x.a, x.c].join('|'), pinned = new Set(b.pins.map(id))
+  return [...m.values()].filter(v => v.length >= 2).sort((x, y) => y.length - x.length).map(v => {
+    const late = v.map((s, i) => ({ s, i })).sort((x, y) => (x.s.d === y.s.d ? y.i - x.i : x.s.d < y.s.d ? 1 : -1)).map(x => x.s), times = (a: number) => v.filter(s => s.a === a).length
+    const { n = '', a, c } = late.reduce((x, y) => (times(y.a) > times(x.a) ? y : x))
+    return { id: id({ n, a, c }), n, a, c }
+  }).filter(v => !pinned.has(v.id)).slice(0, 4)
 }
 
 // ---------- bills ----------
