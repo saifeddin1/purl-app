@@ -48,7 +48,7 @@ The first start creates a superadmin if there is none. Its login is written to `
 
 To choose the login yourself, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (12 characters or more) before the first start. If that email already has an account, it becomes the superadmin and keeps its password.
 
-The dashboard shows counts and dates, never what anyone spends. A downloaded backup does hold everything, so keep it private. Daily backups are kept in `backups/` beside the database.
+The dashboard shows counts and dates, never what anyone spends. A downloaded backup does hold everything, so keep it private. Daily backups are kept in `backups/` beside the database. Every backup is deleted after 7 days, which you can change in the dashboard; the newest always stays.
 
 ## Where things are
 

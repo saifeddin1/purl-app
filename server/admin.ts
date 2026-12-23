@@ -16,13 +16,13 @@ function backup(kind: 'daily' | 'manual' | 'before') {
   if (!existsSync(to)) { run('VACUUM INTO ?', to); chmodSync(to, 0o600) }
   return name
 }
-/** One copy a day while the server runs. Only daily copies are thinned out, never the ones made by hand. */
+/** One copy a day while the server runs. Backups of every kind are deleted once they are too old, but the newest always stays. */
 export function dailyBackup() {
   if (!dir) return
   try {
     const daily = backups().filter(b => b.kind === 'daily')
     if (!daily.length || Date.now() - daily[0].at > 23.5 * 36e5) backup('daily')
-    for (const b of backups().filter(b => b.kind === 'daily').slice(setting('keep', 14))) rmSync(join(dir, b.name))
+    for (const b of backups().slice(1)) if (Date.now() - b.at > setting('keep', 7) * 864e5) rmSync(join(dir, b.name))
   } catch (e) { console.error('Daily backup failed:', e) }
 }
 const TABLES = ['users', 'books', 'members', 'friends', 'gifts']
@@ -75,7 +75,7 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
       days, series: { joined, active, buys }, users,
       tables: [['Accounts', 'users'], ['Budgets', 'books'], ['Friendships', 'friends'], ['Gifts', 'gifts'], ['Logged-in devices', 'sessions'], ['Admin actions', 'audit']].map(([label, t]) => ({ label, n: get(`SELECT COUNT(*) n FROM ${t}`)!.n })).concat({ label: 'Purchases', n: [...spends.values()].reduce((a, b) => a + b, 0) }),
       bytes: size(file) + size(file + '-wal'), uptime: process.uptime(), memory: process.memoryUsage().rss, node: process.version,
-      version: process.env.PURL_VERSION ?? 'dev', backups: backups(), settings: { signups: setting('signups', true), banner: setting('banner', ''), keep: setting('keep', 14) }, audit: all('SELECT * FROM audit ORDER BY id DESC LIMIT 50'),
+      version: process.env.PURL_VERSION ?? 'dev', backups: backups(), settings: { signups: setting('signups', true), banner: setting('banner', ''), keep: setting('keep', 7) }, audit: all('SELECT * FROM audit ORDER BY id DESC LIMIT 50'),
     })
   })
 
@@ -109,7 +109,7 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
     const b = q.body ?? {}, save = (k: string, v: unknown) => run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, JSON.stringify(v))
     if (typeof b.signups === 'boolean') { save('signups', b.signups); log(q, b.signups ? 'Opened sign-up' : 'Closed sign-up') }
     if (typeof b.banner === 'string') { const v = text(b.banner, 200); save('banner', v); log(q, v ? 'Set announcement' : 'Removed announcement', v) }
-    if (b.keep !== undefined) { const v = Math.min(90, Math.max(1, Math.round(+b.keep) || 14)); save('keep', v); log(q, 'Daily backups to keep', String(v)) }
+    if (b.keep !== undefined) { const v = Math.min(90, Math.max(1, Math.round(+b.keep) || 7)); save('keep', v); log(q, 'Days to keep backups', String(v)) }
     r.json({})
   })
   app.post('/api/admin/logout-all', (q, r) => { confirm(q); run('DELETE FROM sessions WHERE user<>?', me(q)); log(q, 'Logged everyone out'); r.json({}) })
