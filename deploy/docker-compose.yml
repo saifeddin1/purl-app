@@ -1,0 +1,18 @@
+# On the server this file is /opt/purl/docker-compose.yml. update.sh decides which image purl:live is.
+services:
+  purl:
+    image: ${PURL_TAG:-purl}:live
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${PURL_PORT:-8080}:3001"
+    environment:
+      SECURE_COOKIE: 1
+      TRUST_PROXY: 2 # Cloudflare, then nginx
+    volumes:
+      - purl_data:/data
+    logging:
+      options: { max-size: 5m, max-file: "3" }
+volumes:
+  purl_data:

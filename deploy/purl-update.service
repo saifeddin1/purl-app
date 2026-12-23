@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Purl when GitHub has a new version
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/purl/update.sh
+TimeoutStartSec=20min

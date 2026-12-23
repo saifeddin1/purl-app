@@ -15,6 +15,8 @@ app.disable('x-powered-by')
 if (process.env.TRUST_PROXY) app.set('trust proxy', +process.env.TRUST_PROXY || 1)
 app.use((_q, r, n) => { r.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' }); n() })
 app.use(express.json({ limit: '2mb' }))
+/** The server's updater asks this to know whether a new version works. */
+app.get('/api/health', (_q, r) => { get('SELECT count(*) n FROM users'); r.set('Cache-Control', 'no-store').json({ ok: true, version: process.env.PURL_VERSION ?? 'dev' }) })
 
 class Fail extends Error { constructor(public status: number, message: string) { super(message) } }
 const uidOf = new WeakMap<Request, string>()

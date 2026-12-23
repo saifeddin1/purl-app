@@ -1,0 +1,68 @@
+"""Runs the real server and checks accounts, the superadmin dashboard, backups and upgrades."""
+import json,subprocess,os,time,sqlite3,sys,tempfile,re,stat
+R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));D=tempfile.mkdtemp();DB=D+'/t.db';B='http://localhost:3077'
+def start(cwd=R,**env):
+    log=open(D+'/log','w');p=subprocess.Popen(['node','--disable-warning=ExperimentalWarning','--import','tsx','server/index.ts'],cwd=cwd,env={**os.environ,'PORT':'3077','DB_FILE':DB,'NODE_ENV':'production',**env},stdout=log,stderr=log)
+    for _ in range(60):
+        if subprocess.run(['curl','-sf','-o','/dev/null',B]).returncode==0 or p.poll() is not None:break
+        time.sleep(.2)
+    return p
+def stop(p):p.terminate();p.wait()
+def c(w,m,u,b=None,raw=False):
+    a=subprocess.run(['curl','-s','-X',m,B+'/api'+u,'-b',D+'/'+w,'-c',D+'/'+w,'-w','\n%{http_code}']+(['-H','Content-Type: application/json','-d',json.dumps(b)] if b is not None else []),capture_output=True).stdout.rsplit(b'\n',1);s=int(a[1]);return s,(a[0] if raw else json.loads(a[0]))
+bad=0
+def ok(n,v):
+    global bad;bad+=not v;print('PASS' if v else 'FAIL',n)
+# a version from before superadmins makes the database, and the current one has to upgrade it
+old=D+'/old';os.mkdir(old);subprocess.run(f'git -C {R} archive 3ad7c1f server shared package.json tsconfig.json | tar x -C {old} && ln -s {R}/node_modules {old}/node_modules && mkdir {old}/dist && echo x > {old}/dist/index.html',shell=True,check=True)
+p=start(old);A={'email':'ana@example.com','name':'Ana','password':'wool-test-1'};_,a=c('a','POST','/register',A);stop(p)
+p=start();ok('old database upgrades, Ana still logged in',c('a','GET','/me')[1]['user']['role']=='')
+f=D+'/superadmin.txt';t=open(f).read();em,pw=re.search('Email: (.*)',t)[1],re.search('Password: (.*)',t)[1]
+ok('login file is private',stat.S_IMODE(os.stat(f).st_mode)==0o600);ok('password not in the log',pw not in open(D+'/log').read())
+ok('superadmin logs in',c('s','POST','/login',{'email':em,'password':pw})[1]['user']['role']=='super')
+stop(p);p=start();q=sqlite3.connect(DB);ok('restart makes no second superadmin',q.execute("select count(*) from users where role='super'").fetchone()[0]==1)
+P={'password':pw};ida=a['user']['id'];ids=c('s','GET','/me')[1]['user']['id']
+# permissions
+for m,u in [('GET','/admin'),('POST','/admin/users'),('PUT','/admin/users/'+ida),('POST',f'/admin/users/{ids}/password'),('POST',f'/admin/users/{ids}/delete'),('PUT','/admin/settings'),('POST','/admin/logout-all'),('POST','/admin/backups'),('POST','/admin/compact')]:
+    ok('normal user refused, visitor refused: '+m+' '+re.sub(ida+'|'+ids,'ID',u),(c('a',m,u,{'role':'super','password':'wool-test-1'})[0],c('none',m,u,{})[0])==(403,401))
+pr=c('a','GET','/me')[1]['profile'];pr['data']['role']='super';c('a','PUT','/profile',pr);ok('cannot promote yourself through your profile',c('a','GET','/admin')[0]==403)
+c('a','GET','/me');t0=time.strftime('%Y-%m-%d',time.gmtime())
+u=lambda:[x for x in c('s','GET','/admin?today='+t0)[1]['users'] if x['id']==ida][0]
+ok('opening Purl counts as active',u()['last'] in (t0,time.strftime('%Y-%m-%d')) and u()['seen']>0 and u()['purchases']==0)
+ok('visit shows in the chart',sum(c('s','GET','/admin?today='+t0)[1]['series']['active'])>=1)
+g=lambda n:c('s','POST',f'/admin/users/{ida}/stitches',{'n':n})
+old=c('a','GET','/me')[1]['profile'];ok('give 5000',g(5000)[1]=={'stitches':5000} and u()['stitches']==5000);ok('take 1200',g(-1200)[1]['stitches']==3800);ok('never below zero',g(-99999)[1]['stitches']==0);g(250)
+ok('nonsense refused',[g(x)[0] for x in (0,'abc',None,2000000)]==[400]*4)
+ok('normal user cannot give',c('a','POST',f'/admin/users/{ida}/stitches',{'n':5})[0]==403)
+st,x=c('a','PUT','/profile',old);ok('an open app cannot overwrite the gift',st==409 and x['data']['spent']==-250)
+# secret spending never leaves
+b=c('a','GET','/me')[1]['books'][0];today=time.strftime('%Y-%m-%d');b['data']['periods'][today]={'start':today,'end':today,'from':today,'income':1000,'bills':[],'save':0,'already':0,'sp':[{'id':'z','d':today,'a':98765.43,'c':'cafe','n':'SECRETNOTE'}],'done':[],'mend':[],'paid':[],'pics':{}};b['data']['v']='ORIGINAL'
+ok('Ana saves',c('a','PUT','/books/'+b['id'],{'rev':b['rev'],'data':b['data']})[0]==200)
+s,raw=c('s','GET','/admin?days=30&today='+today,raw=True);d=json.loads(raw)
+ok('no amounts, notes, passwords or budgets in the dashboard',s==200 and not any(x in raw for x in [b'98765',b'SECRETNOTE',b'"pass"',b'income',b'"profile"',b'"code"']))
+ok('counts right',sum(d['series']['buys'])==1 and sum(d['series']['joined'])==2 and len(d['days'])==30 and [u for u in d['users'] if u['id']==ida][0]['purchases']==1)
+# no lockout
+for n,r in [('block self',c('s','PUT','/admin/users/'+ids,{'blocked':True})),('demote self',c('s','PUT','/admin/users/'+ids,{'role':'',**P})),('delete self',c('s','POST',f'/admin/users/{ids}/delete',P)),('delete own superadmin account',c('s','POST','/delete-account',P))]:ok('refused: '+n,r[0]==400)
+ok('wrong password refused',c('s','POST',f'/admin/users/{ida}/delete',{'password':'x'})[0]==403)
+ok('email change needs password',c('s','PUT','/admin/users/'+ida,{'email':'new@example.com'})[0]==403)
+# backup, block, reset, delete, restore
+bk=c('s','POST','/admin/backups',{})[1]['name'];dl=c('s','POST',f'/admin/backups/{bk}/download',P,raw=True);ok('backup downloads',dl[1][:15]==b'SQLite format 3' and c('s','POST',f'/admin/backups/{bk}/download',{'password':'x'})[0]==403)
+ok('cannot reach other files',c('s','POST','/admin/backups/..%2Ft.db/download',P)[0]==404)
+ok('daily backup exists',any(x['kind']=='daily' for x in c('s','GET','/admin')[1]['backups']))
+c('s','PUT','/admin/users/'+ida,{'blocked':True});ok('blocked: logged out and cannot log in',c('a','GET','/me')[0]==401 and c('a','POST','/login',A)==(403,{'error':'blocked'}))
+c('s','PUT','/admin/users/'+ida,{'blocked':False});np=c('s','POST',f'/admin/users/{ida}/password',P)[1]['pass'];ok('reset: old password dead, new one works',c('a','POST','/login',A)[0]==401 and c('a','POST','/login',{**A,'password':np})[0]==200)
+c('s','PUT','/admin/users/'+ida,{'role':'super',**P});ok('promoted',c('a','GET','/admin')[0]==200);c('s','PUT','/admin/users/'+ida,{'role':'',**P});ok('demoted',c('a','GET','/admin')[0]==403)
+ok('add account',c('s','POST','/admin/users',{'name':'Cy','email':'cy@example.com'})[0]==200 and c('s','POST','/admin/users',{'name':'Cy','email':'CY@example.com'})[0]==409)
+c('s','PUT','/admin/settings',{'signups':False,'banner':'Hello all','keep':3});ok('sign-up closed',c('x','POST','/register',{**A,'email':'x@example.com'})==(403,{'error':'closed'}));ok('announcement reaches people',c('a','GET','/me')[1]['banner']=='Hello all')
+c('s','POST',f'/admin/users/{ida}/delete',P);ok('deleted',c('a','GET','/me')[0]==401 and q.execute("select count(*) from books where data like '%SECRETNOTE%'").fetchone()[0]==0)
+c('s','POST','/password',{'password':pw,'next':'my-own-password-1'});ok('login file gone once password changed',not os.path.exists(f));P={'password':'my-own-password-1'}
+r=c('s','POST',f'/admin/backups/{bk}/restore',P);ok('restore works',r[0]==200);ok('admin keeps login and new password',c('s','GET','/admin')[0]==200 and c('s2','POST','/login',{'email':em,**P})[0]==200)
+z=c('a','POST','/login',A);ok('Ana and her budget are back',z[0]==200 and 'SECRETNOTE' in json.dumps(z[1]));ok('account made after the backup is gone',not any(u['email']=='cy@example.com' for u in c('s','GET','/admin')[1]['users']))
+ok('safety copy made first',any(x['kind']=='before' for x in c('s','GET','/admin')[1]['backups']));ok('Ana can still save',c('a','PUT','/books/'+b['id'],{'rev':z[1]['books'][0]['rev'],'data':z[1]['books'][0]['data']})[0]==200)
+open(D+'/backups/purl-20200101-000000-manual.db','wb').write(b'not a database');n=q.execute('select count(*) from users').fetchone()[0];r=c('s','POST','/admin/backups/purl-20200101-000000-manual.db/restore',P);ok('damaged backup changes nothing',r[0]>=400 and q.execute('select count(*) from users').fetchone()[0]==n and c('s','GET','/admin')[0]==200)
+ok('restore again after a failure',c('s','POST',f'/admin/backups/{bk}/restore',P)[0]==200)
+ok('compact',c('s','POST','/admin/compact',{})[0]==200);c('s','POST','/admin/logout-all',P);ok('everyone out but the admin',c('a','GET','/me')[0]==401 and c('s','GET','/me')[0]==200)
+h=[x['what'] for x in c('s','GET','/admin')[1]['audit']];ok('history written',{'Restored backup','Deleted account','Reset password','Blocked account'}<=set(h))
+stop(p);print('integrity',q.execute('pragma integrity_check').fetchone()[0],'| failures:',bad)
+if bad:print(open(D+'/log').read()[-1500:])
+sys.exit(bool(bad))

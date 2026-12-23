@@ -7,7 +7,7 @@ import { stitches, streak, type Book, type Profile } from '../shared/logic'
 import { addDays, isDate, iso, range } from '../shared/dates'
 
 // ---------- backups ----------
-const dir = file === ':memory:' ? '' : join(dirname(file), 'backups'), NAME = /^purl-\d{8}-\d{6}-(daily|manual|before)\.db$/
+const dir = file === ':memory:' ? '' : join(dirname(file), 'backups'), NAME = /^purl-\d{8}-\d{6}-(daily|manual|before|update)\.db$/
 const size = (f: string) => (existsSync(f) ? statSync(f).size : 0)
 const backups = () => (dir && existsSync(dir) ? readdirSync(dir).filter(f => NAME.test(f)).map(f => { const s = statSync(join(dir, f)); return { name: f, kind: f.match(NAME)![1], at: s.mtimeMs, bytes: s.size } }).sort((a, b) => b.at - a.at) : [])
 function backup(kind: 'daily' | 'manual' | 'before') {
@@ -75,7 +75,7 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
       days, series: { joined, active, buys }, users,
       tables: [['Accounts', 'users'], ['Budgets', 'books'], ['Friendships', 'friends'], ['Gifts', 'gifts'], ['Logged-in devices', 'sessions'], ['Admin actions', 'audit']].map(([label, t]) => ({ label, n: get(`SELECT COUNT(*) n FROM ${t}`)!.n })).concat({ label: 'Purchases', n: [...spends.values()].reduce((a, b) => a + b, 0) }),
       bytes: size(file) + size(file + '-wal'), uptime: process.uptime(), memory: process.memoryUsage().rss, node: process.version,
-      backups: backups(), settings: { signups: setting('signups', true), banner: setting('banner', ''), keep: setting('keep', 14) }, audit: all('SELECT * FROM audit ORDER BY id DESC LIMIT 50'),
+      version: process.env.PURL_VERSION ?? 'dev', backups: backups(), settings: { signups: setting('signups', true), banner: setting('banner', ''), keep: setting('keep', 14) }, audit: all('SELECT * FROM audit ORDER BY id DESC LIMIT 50'),
     })
   })
 

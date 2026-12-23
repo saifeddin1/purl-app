@@ -1,0 +1,45 @@
+name: Release
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: 'release-${{ github.ref }}' }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false } # the upgrade test needs an older version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:server
+
+  image:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, packages: write }
+    env: { IMAGE: ghcr.io/saifeddin1/purl-app }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --build-arg VERSION="$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
+      - name: Start the image and check that it answers
+        run: |
+          docker run -d --name purl -p 3001:3001 "$IMAGE:$GITHUB_SHA"
+          for i in $(seq 30); do curl -sf localhost:3001/api/health | grep "$GITHUB_SHA" && ok=1 && break; sleep 1; done
+          [ "$ok" ] || { docker logs purl; exit 1; }
+          curl -sf localhost:3001/today | grep -q 'id="root"'
+      - name: Publish it, which is what the server looks for
+        env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:live"
+          docker push "$IMAGE:live"

@@ -18,16 +18,16 @@ function paintBlanket(g: CanvasRenderingContext2D, R: number, ps: Period[], toda
     const X = x + gap + (i % 4) * (s + gap), Y = y + gap + Math.floor(i / 4) * (s + gap), p = ps.find(q => monthNo(q) === i)
     if (p) paintSwatch(g, R, p, today, look, X, Y, s, s)
     else { g.strokeStyle = getComputedStyle(document.body).color; g.globalAlpha = .35; g.lineWidth = Math.max(1.5, s * .012); g.setLineDash([s * .05, s * .04]); g.strokeRect(X + 2, Y + 2, s - 4, s - 4); g.setLineDash([]); g.globalAlpha = 1 }
-    if (!p) { g.fillStyle = getComputedStyle(document.body).color; g.globalAlpha = .8; g.font = `600 ${Math.max(12, s * .13)}px Figtree, "Baloo Bhaijaan 2", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(new Intl.DateTimeFormat(lang(), { month: 'short' }).format(new Date(2027, i, 15)), X + s / 2, Y + s / 2); g.globalAlpha = 1 }
+    if (!p) { g.fillStyle = getComputedStyle(document.body).color; g.globalAlpha = .8; g.font = `600 ${Math.max(12, s * .13)}px Figtree, "Alexandria", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(new Intl.DateTimeFormat(lang(), { month: 'short' }).format(new Date(2027, i, 15)), X + s / 2, Y + s / 2); g.globalAlpha = 1 }
   }
   return gap * 4 + s * 3
 }
 /** The picture people share. It shows the knitting and no amounts. */
 export async function shareImage(kind: 'scarf' | 'blanket', ps: Period[], title: string) {
-  await Promise.all([600, 800].flatMap(w => ['Grandstander', '"Baloo Bhaijaan 2"'].map(f => document.fonts.load(`${w} 40px ${f}`, title + 'Aa'))).concat(document.fonts.load('600 30px Figtree')))
+  await Promise.all([600, 800].flatMap(w => ['"Bricolage Grotesque"', '"Alexandria"'].map(f => document.fonts.load(`${w} 40px ${f}`, title + 'Aa'))).concat(document.fonts.load('600 30px Figtree')))
   const cv = document.createElement('canvas'), W = 1080, H = 1350, today = app().today, look = profile().look, { g, R } = setup(cv, W, H, 1)
   const ink = getComputedStyle(document.body).color; g.fillStyle = css('--bg'); g.fillRect(0, 0, W, H); g.fillStyle = ink; g.textAlign = 'center'; g.direction = lang() === 'ar' ? 'rtl' : 'ltr'
-  const font = (n: number, w = 800) => (g.font = `${w} ${n}px Grandstander, "Baloo Bhaijaan 2", sans-serif`)
+  const font = (n: number, w = 800) => (g.font = `${w} ${n}px "Bricolage Grotesque", "Alexandria", sans-serif`)
   let size = 76; font(size); while (g.measureText(title).width > W - 120) font(--size); g.fillText(title, W / 2, 130)
   if (kind === 'blanket') paintBlanket(g, R, ps, today, look, 90, 300, 900)
   else {

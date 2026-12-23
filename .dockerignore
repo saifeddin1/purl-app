@@ -1,0 +1,14 @@
+# Only what the build needs goes in. Databases, logins and settings never do.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!index.html
+!public
+!src
+!server
+!shared
+**/*.db*
+**/.env*
+**/superadmin.txt

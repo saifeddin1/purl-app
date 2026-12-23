@@ -58,6 +58,6 @@ export function CatArt({ mood, scarf }: { mood: Mood; scarf: Cat[] | null }) {
     {s && <g><path d="M60 82q40 22 80 0l3 13q-43 22-86 0z" fill={s[0]} /><path d="M66 90q34 16 68 0" fill="none" stroke={s[1] ?? CREAM} strokeWidth="4" /><path d="M118 98l15-5 8 36-17 3z" fill={s[0]} /><path d="M121 110l16-4M123 120l16-4" stroke={s[1] ?? CREAM} strokeWidth="4" /><path d="M125 132v7M131 131v7M138 129v7" stroke={s[2] ?? s[0]} strokeWidth="2.500" strokeLinecap="round" /></g>}
     <g className="yarn"><circle cx="38" cy="122" r="17" fill={s?.[0] ?? COL.fun} /><path d="M24 116q14 2 20 20M30 109q15 5 19 22M22 126q10-15 28-15" fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="2" /></g>
     <path className="paw" d="M70 132q-10 0-12 8h22q-1-8-10-8" fill="#fbe3c3" /><path d="M130 132q10 0 12 8h-22q1-8 10-8" fill="#fbe3c3" />
-    {mood === 'sleep' && <text x="150" y="28" fontSize="20" fontWeight="800" fill="currentColor" fontFamily="Grandstander">z z</text>}
+    {mood === 'sleep' && <text x="150" y="28" fontSize="20" fontWeight="800" fill="currentColor" fontFamily="Bricolage Grotesque">z z</text>}
   </svg>
 }

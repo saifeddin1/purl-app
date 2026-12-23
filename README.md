@@ -21,7 +21,26 @@ Accounts on port 5173 and 3001 share the same database, `data/purl.db`. Back up 
 ## Useful commands
 
     npm test                                              # budget and reward rules
+    npm run test:server                                   # accounts, dashboard, backups (needs Python 3)
     npm run reset-password -- someone@example.com newpass # there is no email reset yet
+
+## Releases
+
+Push to `main` and the site updates itself:
+
+1. GitHub runs every test (`.github/workflows/release.yml`). A failure stops here.
+2. It builds the Docker image, starts it once to check it, and publishes it to `ghcr.io/saifeddin1/purl-app`.
+3. The server looks for a new image every two minutes (`deploy/update.sh`), backs up the database, switches over, and goes back if the new version does not answer.
+
+Files in `deploy/` are copies of what is in `/opt/purl` on the server. The pipeline does not change them there.
+
+On the server:
+
+    tail /opt/purl/update.log                  # what was updated and when
+    sudo systemctl start purl-update           # look for a new version now
+    sudo systemctl stop purl-update.timer      # pause updates
+
+To run the image yourself: `docker build -t purl . && docker run -p 3001:3001 -v purl:/data purl`
 
 ## Superadmin
 
