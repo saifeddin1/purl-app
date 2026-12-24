@@ -5,8 +5,8 @@
 [data-bg=sky]{--bg:light-dark(#a9d2f5,#0f2438);--alt:light-dark(#8fc3ee,#18344f);--ink:light-dark(#0a2036,#dcedfc);--soft:light-dark(#234c71,#a2c3de);--deep:light-dark(#1f2f66,#071320);--btn:light-dark(#0a2036,#dcedfc);--onbtn:light-dark(#fff,#0f2438);--field:light-dark(#fff,#214261)}
 [data-bg=lilac]{--bg:light-dark(#cdbcf4,#261a40);--alt:light-dark(#bca7ee,#342455);--ink:light-dark(#1f1238,#ece4ff);--soft:light-dark(#4a3578,#beaee0);--deep:light-dark(#3a1d5c,#120a22);--btn:light-dark(#1f1238,#ece4ff);--onbtn:light-dark(#fff,#261a40);--field:light-dark(#fff,#42306a)}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,"Alexandria",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,.num,.logo,.big{font-family:"Bricolage Grotesque","Alexandria","Trebuchet MS",sans-serif;line-height:1.12;margin:0;font-weight:800}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,"Alexandria",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,.logo,.big{font-family:"Bricolage Grotesque","Alexandria","Trebuchet MS",sans-serif;line-height:1.2;margin:0;font-weight:800}
 h1{font-size:clamp(30px,5vw,40px)}.hero{font-size:clamp(36px,6vw,52px)}h2{font-size:26px}h3{font-size:19px;margin-top:26px}p{margin:0}small{font-size:14px;font-weight:400;display:block}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 button,.btn{min-height:44px;border:0;border-radius:22px;padding:8px 18px;background:none;font-weight:600;line-height:1.25}
@@ -150,3 +150,15 @@ dialog{border:0;border-radius:24px;padding:0;background:var(--bg);color:var(--in
 #can small.pre{margin:0 .2em 0 0}.amount>.unit:first-child{padding-inline:14px 0}
 .curadmin input[type=radio]{width:22px;height:22px;flex:none;accent-color:var(--btn)}.curadmin .tick{white-space:nowrap;font-size:14px}
 .panel .books{margin:0}.panel .books article{border-top:1px solid var(--line)}.panel .invite{margin:0}.page #gifts h1{font-size:19px}.page .cards{gap:14px 10px;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+/* settings: one card, one line per choice */
+.panel.prefs{gap:0;padding-block:6px}.pref{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;font-weight:600;font-size:14px}.pref+.pref{border-top:1px solid var(--line)}
+.pref>span:first-child{flex:1}.pref>.seg{width:min(224px,68%);flex:none;padding:3px}.pref>.seg button{min-height:36px;padding:2px 4px;font-size:14px;white-space:nowrap}.pref select{width:min(224px,68%);flex:none}
+.pref .swatches,.pref .swatches>div{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;align-items:center}.pref .dot{width:30px;height:30px;min-height:30px;flex:none}.dot.add{display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--soft);color:var(--soft);text-decoration:none;font-size:18px}
+.account{padding-inline:6px}
+.settings .prefs{justify-items:stretch}.pref{flex-wrap:wrap;padding-block:8px}.pref>.seg{width:auto;grid-auto-columns:minmax(48px,auto)}.pref>.seg button{padding-inline:10px}
+/* breathing room: Arabic needs taller lines than Latin for its marks above and below */
+:lang(ar) body{line-height:1.85}:lang(ar) :is(h1,h2,h3,.big){line-height:1.5}
+.page{gap:18px}.panel{gap:14px;padding:20px}.page>p,.panel p{max-width:62ch}.small{line-height:1.55}
+.says p,.cat p{line-height:1.55}:lang(ar) :is(.says p,.cat p,.small,.soft){line-height:1.8}
+.it{min-height:56px;padding-block:6px}.it span small{display:block;margin-top:2px}
+.pref{min-height:58px}.pref>span:first-child{line-height:1.4}

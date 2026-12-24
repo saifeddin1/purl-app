@@ -2,10 +2,10 @@ import { visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { ITEMS, current, readBackup, setPayday } from '../shared/logic'
 import { api, book, changeBook, changeProfile, info, logout, me, profile, set, toast, useApp } from './store'
-import { LANGS, dShort, errText, money, t } from './i18n'
+import { LANGS, allCurrencies, dShort, errText, sym, t } from './i18n'
 import { CatName } from './Today'
 import { meow, quiet, setQuiet } from './meow'
-import { CurrencyPick, LinkBox, Seg, copy, saveFile } from './ui'
+import { LinkBox, Seg, copy, saveFile } from './ui'
 import { setTheme, theme, type Theme } from './theme'
 
 let install: any = null
@@ -28,24 +28,26 @@ export function Settings() {
   const u = me().widget, apiUrl = `${location.origin}/api/widget/${u}`
   const payday = (d: number) => { const day = Math.min(28, Math.max(1, d)), today = s.today; if (day === b.payday) return; changeBook(x => setPayday(x, day, today)); const p = current(book(), today); toast(p ? t('paydaySaved', { d: dShort(p.end) }) : t('planSaved')) }
   const owned = ITEMS.filter(i => i.kind === 'bg' && pr.owned.includes(i.id))
+  const codes = [...new Set([...allCurrencies().list.map(c => c.code), b.cur])]
   return <div className="page settings">
     <h1>{t('settings')}</h1>
-    <section className="panel" id="appearance"><h2>{t('appearance')}</h2>
-      <Seg label={t('themeGroup')} value={look} options={[['light', t('themeL')], ['dark', t('themeD')], ['auto', t('themeA')]]} pick={v => { setLook(v); setTheme(v) }} />
-      <p className="label">{t('bg')}</p>
-      <div className="swatches" role="radiogroup" aria-label={t('bg')}>{owned.map(i => <button key={i.id} type="button" role="radio" className="dot" aria-checked={pr.look.bg === i.id} aria-label={t('i_' + i.id)} title={t('i_' + i.id)} style={{ background: i.color }} onClick={() => changeProfile(p => { p.look.bg = i.id })} />)}</div>
-      {owned.length < ITEMS.filter(i => i.kind === 'bg').length && <a href="/shop">{t('moreColours')}</a>}
-    </section>
-    <section className="panel" id="money"><h2>{t('moneySet')}</h2>
-      <p className="label">{t('currency')}</p>
-      <CurrencyPick value={b.cur} pick={c => changeBook(d => { d.cur = c })} />
-      <p className="soft small">{t('curHint', { x: money(85.89, b.cur) })}</p>
-      <div className="row between nowrap line-top"><div><p className="label">{t('paydayQ')}</p><p className="soft small">{t('paydayHint')}</p></div>
+    <section className="panel prefs">
+      <div className="pref"><span>{t('themeGroup')}</span>
+        <Seg label={t('themeGroup')} value={look} options={[['light', t('themeL')], ['dark', t('themeD')], ['auto', t('themeA')]]} pick={v => { setLook(v); setTheme(v) }} /></div>
+      <div className="pref"><span>{t('language')}</span>
+        <Seg label={t('language')} value={pr.lang} options={LANGS.map(([k, n]) => [k, <span lang={k}>{n}</span>])} pick={k => changeProfile(p => { p.lang = k })} /></div>
+      <div className="pref" id="money"><span>{t('currency')}</span>
+        {codes.length > 4 ? <select aria-label={t('currency')} value={b.cur} onChange={e => { const c = e.target.value; changeBook(d => { d.cur = c }) }}>{codes.map(c => <option key={c} value={c}>{sym(c) === c ? c : `${c} ${sym(c)}`}</option>)}</select>
+          : <Seg label={t('currency')} value={b.cur} options={codes.map(c => [c, <bdi data-cur={c} title={c}>{sym(c)}</bdi>])} pick={c => changeBook(d => { d.cur = c })} />}</div>
+      <div className="pref"><span>{t('bg')}</span>
+        <div className="swatches"><div role="radiogroup" aria-label={t('bg')}>{owned.map(i => <button key={i.id} type="button" role="radio" className="dot" aria-checked={pr.look.bg === i.id} aria-label={t('i_' + i.id)} title={t('i_' + i.id)} style={{ background: i.color }} onClick={() => changeProfile(p => { p.look.bg = i.id })} />)}</div>
+          {owned.length < ITEMS.filter(i => i.kind === 'bg').length && <a className="dot add" href="/shop" aria-label={t('moreColours')} title={t('moreColours')}>+</a>}</div></div>
+      <div className="pref"><span>{t('paydayQ')}</span>
         <div className="stepper"><button type="button" aria-label={t('dayMinus')} disabled={b.payday <= 1} onClick={() => payday(b.payday - 1)}>−</button><output id="spay">{b.payday}</output><button type="button" aria-label={t('dayPlus')} disabled={b.payday >= 28} onClick={() => payday(b.payday + 1)}>+</button></div></div>
+      <label className="pref"><span>{t('catSounds')}</span><input id="catsound" type="checkbox" checked={sound} onChange={e => { setQuiet(!e.target.checked); setSound(e.target.checked); if (e.target.checked) meow('happy') }} /></label>
     </section>
-    <section className="panel"><h2>{t('theCat')}</h2><CatName key={pr.cat} /><label className="tick"><input id="catsound" type="checkbox" checked={sound} onChange={e => { setQuiet(!e.target.checked); setSound(e.target.checked); if (e.target.checked) meow('happy') }} />{t('catSounds')}</label></section>
-    <section className="panel"><h2>{t('language')}</h2><div className="row">{LANGS.map(([k, n]) => <button key={k} className={pr.lang === k ? 'pri' : 'line'} aria-pressed={pr.lang === k} lang={k} onClick={() => changeProfile(p => { p.lang = k })}>{n}</button>)}</div></section>
     <section className="panel list-rows">
+      <details><summary>{t('theCat')}</summary><CatName key={pr.cat} /></details>
       <details><summary>{t('w_name')}</summary><p className="soft">{t('w_again')}</p><button className="line" id="replay" onClick={() => { changeProfile(p => { p.tour = [] }); visit('/today') }}>{t('w_show')}</button></details>
       <details id="widget"><summary>{t('widget')}</summary><p className="soft">{t('widgetHint')}</p>{u ? <><LinkBox id="widgetlink" url={`${location.origin}/w/${u}`} /><p>{t('widgetHow')}</p><div className="row"><button className="line" onClick={() => copy(script(apiUrl))}>{t('widgetScript')}</button><button className="text" onClick={run(async () => { await api('DELETE', '/widget'); set({ user: { ...me(), widget: null } }) })}>{t('widgetOff')}</button></div></> : <button className="pri" id="widgeton" onClick={run(async () => { const r = await api('POST', '/widget', {}); set({ user: { ...me(), widget: r.widget } }) })}>{t('widgetOn')}</button>}
         {install && <button className="line" onClick={() => { install.prompt(); install = null; set({}) }}>{t('installApp')}</button>}</details>
@@ -55,6 +57,6 @@ export function Settings() {
       <details><summary>{t('changePw')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/password', { password: old, next: nw }); setOld(''); setNw(''); toast(t('pwChanged')) })}><input hidden readOnly autoComplete="username" value={me().email} /><label>{t('oldPw')}<input id="oldpw" type="password" autoComplete="current-password" value={old} onChange={e => setOld(e.target.value)} /></label><label>{t('newPw')}<input id="newpw" type="password" autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} /><small>{t('pwHint')}</small></label><div><button className="pri">{t('changePw')}</button></div></form></details>
       <details><summary className="hot">{t('deleteAcc')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/delete-account', { password: del }); set({ user: null }); visit('/') })}><p>{t('deleteHint')}</p><label>{t('password')}<input id="delpw" type="password" autoComplete="current-password" value={del} onChange={e => setDel(e.target.value)} /></label><div><button className="line hot">{t('deleteAcc')}</button></div></form></details>
     </section>
-    <section className="panel"><h2>{t('account')}</h2><p><bdi>{me().email}</bdi></p><button className="line" id="logout" onClick={() => logout()}>{t('logout')}</button></section>
+    <div className="row between nowrap account"><bdi className="soft small">{me().email}</bdi><button className="line" id="logout" onClick={() => logout()}>{t('logout')}</button></div>
   </div>
 }

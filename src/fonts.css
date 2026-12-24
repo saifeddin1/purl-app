@@ -1,0 +1,5 @@
+/* Alexandria draws Arabic much larger than Figtree draws Latin, so it is scaled down to sit at the same size.
+   The heaviest weight uses the 700 file: Arabic at 800 fills in and gets hard to read. */
+@font-face{font-family:'Alexandria';font-style:normal;font-display:swap;font-weight:400;size-adjust:86%;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;src:url(@fontsource/alexandria/files/alexandria-arabic-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Alexandria';font-style:normal;font-display:swap;font-weight:500 600;size-adjust:86%;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;src:url(@fontsource/alexandria/files/alexandria-arabic-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Alexandria';font-style:normal;font-display:swap;font-weight:700 900;size-adjust:86%;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;src:url(@fontsource/alexandria/files/alexandria-arabic-700-normal.woff2) format('woff2')}
