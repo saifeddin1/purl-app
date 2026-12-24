@@ -14,7 +14,7 @@ import { PlanForm } from './Plan'
 const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d'); return isDate(d) ? d : null }
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
-  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null)
+  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null), [entry, setEntry] = useState(0)
   const [plan, setPlan] = useState(false), [pics, setPics] = useState(false), [anim, setAnim] = useState<Anim | null>(null)
   const input = useRef<HTMLInputElement>(null), geo = useRef<Geo | null>(null), raf = useRef(0)
   // The day being looked at is part of the address, so back, forward, reload and links all work. No day means today.
@@ -48,9 +48,13 @@ export function Today() {
     if (!av) return input.current?.focus()
     if (editId) { const id = editId, old = p.sp.find(i => i.id === id)!; change(q => { const i = q.sp.find(i => i.id === id); if (i) Object.assign(i, { a: av, c, n: nv, d: day }) }, t('tChanged'), q => { const i = q.sp.find(i => i.id === id); if (i) Object.assign(i, old) }) }
     else { const sp: Spend = { id: uid(), d: day, a: av, c, n: nv, by: me().id }; change(q => void q.sp.push(sp), t('tLogged', { a: m(av) }), q => { q.sp = q.sp.filter(i => i.id !== sp.id) }, true) }
-    setAmt(''); setNote(''); setEdit(null); setHint(null)
+    setAmt(''); setNote(''); setEdit(null); setHint(null); setEntry(n => n + 1)
   }
-  const fill = (e: { a: number; c: Cat; n: string }) => { setAmt(e.a ? String(e.a) : ''); setNote(e.n); setHint(e.c); if (!e.a) toast(t('readNo')); input.current?.focus() }
+  const fill = (e: { a: number; c: Cat; n: string } | null, done: boolean) => {
+    setAmt(e?.a ? String(e.a) : ''); setNote(e?.n ?? ''); setHint(e?.a ? e.c : null)
+    if (!done || !e) return
+    if (e.a) document.querySelector<HTMLElement>(`.yarns [data-c=${e.c}]`)?.focus(); else { toast(t('readNo')); input.current?.focus() }
+  }
   const open = (d: string) => { visit(d === s.today ? '/today' : '/today?d=' + d) }, go = (d: string) => { open(d); setEdit(null) }
 
   const say = G ? (() => { const y = G.at[day], l = y.allow - y.spent, nx = rest ? Math.max(0, y.after / rest) : 0; return l >= -.005 ? t('sayLeaves', { a: m(Math.max(0, l)) }) : t('sayOver', { a: m(-l), b: m(nx) }) })()
@@ -72,9 +76,10 @@ export function Today() {
         <div className="log"><label>{t('amount')}<input id="amt" ref={input} inputMode="decimal" autoComplete="off" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} /></label><label>{t('note')}<input id="note" maxLength={40} autoComplete="off" value={note} onChange={e => setNote(e.target.value)} /></label></div>
         <p className="soft">{hint && a ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('pickWool')}</p>
         <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>
-        <SayIt onRead={fill} />
-        <div className="row">{!x.closed && <button id="fin" className="pri" onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{x.spent ? t('finish') : t('finishFree')}</button>}
+        <SayIt key={entry} onRead={fill} />
+        <div className="row">{!x.closed && <button id="fin" className="pri" onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{t(x.spent ? 'finish' : isToday ? 'finishFree' : 'finishFreeThat')}</button>}
           {x.over && x.closed && !x.mended && C.needles > 0 && <button id="mend" className="line" onClick={() => change(q => { if (!q.mend.includes(day)) q.mend.push(day) }, t('tMended'), q => { q.mend = q.mend.filter(d => d !== day) })}>{t('mend')}</button>}</div>
+        {!x.closed && <p className="soft small finhint">{t('finishHint')}</p>}
         {waiting.length > 0 && <div className="wait"><p>{t('waiting', { n: waiting.length })}</p><div className="row">{waiting.slice(-5).map(d => <button key={d.d} className="line" onClick={() => { go(d.d); input.current?.focus() }}>{dShort(d.d)}</button>)}<button id="none" className="line" onClick={() => { const l = waiting.map(d => d.d); change(q => { q.done = [...new Set([...q.done, ...l])] }, t('caughtUp'), q => { q.done = q.done.filter(d => !l.includes(d)) }) }}>{t('noneSpent')}</button></div></div>}
         <div className="stats"><Stat n={m(C.left)} l={t('leftMonth')} /><Stat n={streak(pr, s.today)} l={t('streakL')} id="streak" /><Stat n={pr.spares} l={t('sparesL')} /><Stat n={C.needles} l={t('needlesL')} id="needles" /></div>
         <p className="soft small">{t('rules')}</p>
@@ -90,7 +95,7 @@ export function Today() {
       <div className="stack"><Quests />
       <section><h2>{t('where')}</h2>{story(p, s.today).cats.map((c, _, l) => <div className="bar" key={c.c}><span>{t(c.c)}</span><span><i style={{ width: c.a / l[0].a * 100 + '%', background: COL[c.c] }} /></span><b>{m(c.a)}</b></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</section></div>
       <div className="stack"><Bills /><Afford />
-      <section><h2>{t('every')}</h2><div className="list" tabIndex={p.sp.length > 9 ? 0 : undefined}>{[...p.sp].sort((x, y) => (x.d === y.d ? (y.id > x.id ? 1 : -1) : y.d > x.d ? 1 : -1)).map(i => <div className="it" key={i.id}><i style={{ background: COL[i.c] }} /><span>{i.n || t(i.c)}<small>{dShort(i.d)}</small></span><b dir="ltr">{n2(i.a)}</b><button className="text" onClick={() => { setEdit(i.id); open(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setHint(null); input.current?.focus() }}>{t('edit')}</button><button className="text" onClick={() => { if (editId === i.id) { setEdit(null); setAmt('') } const k = p.start; changeBook(d => { const q = d.periods[k]; if (q) q.sp = q.sp.filter(z => z.id !== i.id) }); toast(t('tRemoved'), () => changeBook(d => { d.periods[k]?.sp.push(i) })) }}>{t('remove')}</button></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</div></section></div>
+      <section><h2>{t('every')}</h2><div className="list" tabIndex={p.sp.length > 9 ? 0 : undefined}>{[...p.sp].sort((x, y) => (x.d === y.d ? (y.id > x.id ? 1 : -1) : y.d > x.d ? 1 : -1)).map(i => <div className="it" key={i.id}><i style={{ background: COL[i.c] }} /><span>{i.n || t(i.c)}<small>{dShort(i.d)}</small></span><b dir="ltr">{n2(i.a)}</b><button className="text" onClick={() => { setEdit(i.id); open(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setHint(null); setEntry(n => n + 1); input.current?.focus() }}>{t('edit')}</button><button className="text" onClick={() => { if (editId === i.id) { setEdit(null); setAmt('') } const k = p.start; changeBook(d => { const q = d.periods[k]; if (q) q.sp = q.sp.filter(z => z.id !== i.id) }); toast(t('tRemoved'), () => changeBook(d => { d.periods[k]?.sp.push(i) })) }}>{t('remove')}</button></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</div></section></div>
     </div></div>
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}><PlanForm done={() => setPlan(false)} /></Modal>
     <Modal open={pics} onClose={() => setPics(false)} title={t('choosePic')} wide><div className="cards">{deck(pr, s.today).map(id => <button key={id} className="card" aria-pressed={id === picId} onClick={() => { const k = p.start, w = slot.w; changeBook(d => { d.periods[k].pics[w] = id }); setPics(false) }}><PatternArt id={id} look={pr.look} /><span className="cname">{t('p_' + id)}</span>{seasonPatterns(s.today).includes(id) && <small>{t('season')}</small>}</button>)}</div></Modal>
@@ -100,27 +105,29 @@ const Pinned = ({ on }: { on: boolean }) => <svg viewBox="0 0 20 20" width="18" 
 const Stat = ({ n, l, id }: { n: string | number; l: string; id?: string }) => <span id={id}><b>{n}</b>{l}</span>
 
 // ---------- say it, type it, scan it ----------
-function SayIt({ onRead }: { onRead: (e: { a: number; c: Cat; n: string }) => void }) {
+function SayIt({ onRead }: { onRead: (e: { a: number; c: Cat; n: string } | null, done: boolean) => void }) {
   const [text, setText] = useState(''), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), file = useRef<HTMLInputElement>(null), pr = profile()
   const mic = () => {
     const Rec = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition
     if (!Rec) return toast(t('noMic'))
     const r = new Rec(); r.lang = { en: 'en-US', fr: 'fr-FR', ar: 'ar-TN' }[pr.lang] ?? 'en-US'; r.interimResults = false
-    r.onresult = (e: any) => { const v = e.results[0][0].transcript; setText(v); onRead(parseEntry(v)) }; r.onerror = (e: any) => { setBusy(''); if (e.error !== 'aborted' && e.error !== 'no-speech') toast(t('noMic')) }; r.onend = () => setBusy('')
+    r.onresult = (e: any) => { const v = e.results[0][0].transcript; setText(v); onRead(parseEntry(v), true) }; r.onerror = (e: any) => { setBusy(''); if (e.error !== 'aborted' && e.error !== 'no-speech') toast(t('noMic')) }; r.onend = () => setBusy('')
     setBusy('mic'); try { r.start() } catch { setBusy('') }
   }
   const scan = async (f: File) => {
-    setBusy('ocr')
+    setBusy('ocr'); setText('')
     try {
       const { createWorker } = await import('tesseract.js'), o = location.origin
       const w = await createWorker(['eng', 'fra'], 1, { workerPath: o + '/ocr/worker/worker.min.js', corePath: o + '/ocr/core', langPath: o + '/ocr/lang', workerBlobURL: false })
-      try { onRead(parseReceipt((await w.recognize(f)).data.text)) } finally { await w.terminate() }
+      try { onRead(parseReceipt((await w.recognize(f)).data.text), true) } finally { await w.terminate() }
     } catch (e) { console.error(e); toast(t('readNo')) } finally { setBusy('') }
   }
-  return <form className="sayit" onSubmit={e => { e.preventDefault(); if (text.trim()) { onRead(parseEntry(text)); setText('') } }}>
-    <label htmlFor="sayit">{t('sayIt')}</label>
-    <div><input id="sayit" value={text} placeholder={t('sayPh')} autoComplete="off" onChange={e => setText(e.target.value)} /><button className="line">{t('read')}</button>
-      <button type="button" id="mic" className="line" onClick={mic} disabled={!!busy}>{busy === 'mic' ? t('listening') : t('speak')}</button><button type="button" id="scan" className="line" onClick={() => file.current?.click()} disabled={!!busy}>{busy === 'ocr' ? t('scanning') : t('scan')}</button></div>
+  // Typing fills the amount, the note and the wool right away. Enter then moves to the suggested wool, which saves it.
+  return <form className="sayit" onSubmit={e => { e.preventDefault(); if (text.trim()) onRead(parseEntry(text), true) }}>
+    <label htmlFor="sayit" aria-live="polite">{busy === 'mic' ? t('listening') : busy === 'ocr' ? t('scanning') : t('sayIt')}</label>
+    <div><input id="sayit" value={text} placeholder={t('sayPh')} autoComplete="off" enterKeyHint="next" onChange={e => { setText(e.target.value); onRead(e.target.value.trim() ? parseEntry(e.target.value) : null, false) }} />
+      <button type="button" id="mic" className={busy === 'mic' ? 'on' : ''} aria-label={t('speak')} title={t('speak')} onClick={mic} disabled={!!busy}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3M9 21h6" /></svg></button>
+      <button type="button" id="scan" className={busy === 'ocr' ? 'on' : ''} aria-label={t('scan')} title={t('scan')} onClick={() => file.current?.click()} disabled={!!busy}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 8V5.500a2 2 0 012-2H8M16 3.500h2.500a2 2 0 012 2V8M20.500 16v2.500a2 2 0 01-2 2H16M8 20.500H5.500a2 2 0 01-2-2V16M8 9h8M8 12h8M8 15h5" /></svg></button></div>
     <input ref={file} id="receipt" type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void scan(f) }} />
   </form>
 }
