@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_CURRENCIES, checkCurrencies, symbolOf, withSymbol } from './currency'
+import { DEFAULT_CURRENCIES, checkCurrencies, sayExample, symbolOf, withSymbol } from './currency'
+import { parseEntry } from './logic'
 
 test('the three defaults pass their own check', () => {
   assert.deepEqual(checkCurrencies(DEFAULT_CURRENCIES), DEFAULT_CURRENCIES)
@@ -21,4 +22,10 @@ test('an Arabic symbol is only used in Arabic', () => {
   assert.equal(symbolOf('TND', DEFAULT_CURRENCIES, 'ar'), 'دت')
   for (const l of ['en', 'fr']) assert.equal(symbolOf('TND', DEFAULT_CURRENCIES, l), 'TND')
   assert.equal(symbolOf('USD', DEFAULT_CURRENCIES, 'ar'), '$')
+})
+test('every example reads back as 12 for a taxi', () => {
+  for (const code of ['TND', 'USD', 'EUR', 'SAR', 'GBP', 'CHF']) for (const l of ['en', 'fr', 'ar']) {
+    const e = parseEntry(sayExample(code, l))
+    assert.deepEqual([e.a, e.n], [12, l === 'ar' ? 'تاكسي' : 'taxi'], `${code} ${l}`)
+  }
 })

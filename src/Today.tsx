@@ -2,7 +2,7 @@ import { onRoute, visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { addDays, daysBetween, isDate } from '../shared/dates'
 import { CATS, COL, calc, current, guessCat, level, num, paceOf, parseEntry, parseReceipt, repeats, slotOf, sorted, story, streak, uid, type Book, type Cat, type Period, type Pin, type Spend } from '../shared/logic'
-import { isPrefix } from '../shared/currency'
+import { isPrefix, sayExample } from '../shared/currency'
 import { cells, baseColor, paintRow, paintSwatch, setup, type Anim } from './knit'
 import { act, app, book, bookId, changeBook, changeProfile, me, profile, set, toast, useApp } from './store'
 import { dLong, dMonth, dShort, money, n2, sym, t } from './i18n'
@@ -99,7 +99,7 @@ export function Today() {
         <div className="log">
           <div className="amount">{isPrefix(sym(b.cur)) && <span className="unit">{sym(b.cur)}</span>}<input id="amt" ref={input} inputMode="decimal" autoComplete="off" aria-label={t('amount')} placeholder={!amt && read?.a ? String(read.a) : '0'} className={!amt && read?.a ? 'read' : ''} value={amt} onChange={e => setAmt(e.target.value)} />{!isPrefix(sym(b.cur)) && <span className="unit">{sym(b.cur)}</span>}
             <SayIt busy={busy} setBusy={setBusy} onText={(text, done) => { setAmt(''); sentence(text); if (done) finishRead(parseEntry(text)) }} onScan={e => { setAmt(e.a ? String(e.a) : ''); setRead(null); setNote(e.n); finishRead(e) }} /></div>
-          <form onSubmit={e => { e.preventDefault(); if (note.trim() && !amt) finishRead(parseEntry(note)); else document.querySelector<HTMLElement>('.yarns button')?.focus() }}><input id="note" maxLength={80} autoComplete="off" enterKeyHint="next" aria-label={t('note')} placeholder={busy === 'mic' ? t('listening') : busy === 'ocr' ? t('scanning') : t('noteOr')} value={note} onChange={e => sentence(e.target.value)} /></form>
+          <form onSubmit={e => { e.preventDefault(); if (note.trim() && !amt) finishRead(parseEntry(note)); else document.querySelector<HTMLElement>('.yarns button')?.focus() }}><input id="note" maxLength={80} autoComplete="off" enterKeyHint="next" aria-label={t('note')} placeholder={busy === 'mic' ? t('listening') : busy === 'ocr' ? t('scanning') : t('noteOr', { x: sayExample(b.cur, pr.lang) })} value={note} onChange={e => sentence(e.target.value)} /></form>
         </div>
         <p className="soft small" aria-live="polite">{hint ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('tapWool')}</p>
         <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>

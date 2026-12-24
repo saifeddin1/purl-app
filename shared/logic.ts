@@ -421,7 +421,7 @@ export function guessCat(text: string): Cat {
   for (const c of CATS) if (WORDS[c].split(' ').some(k => k && w.some(x => x === norm(k) || x === 'ال' + norm(k)))) return c
   return 'other'
 }
-const MONEY = /(?<![\p{L}])(dinars?|dt|tnd|eur|euros?|usd|dollars?|€|\$|£|sar|riyals?|دينار|دنانير|دينارات|دت|ريال|يورو)(?![\p{L}])/giu
+const MONEY = /(?<![\p{L}])(dinars?|dt|tnd|eur|euros?|usd|dollars?|€|\$|£|gbp|pounds?|sar|riyals?|دولار|دولارات|جنيه|دينار|دنانير|دينارات|دت|ريال|يورو)(?![\p{L}])/giu
 export function parseEntry(text: string): { a: number; c: Cat; n: string } {
   const s = text.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632)).replace(/٫/g, '.'), m = s.match(/\d+(?:[.,]\d+)?/)
   const n = s.replace(m?.[0] ?? '', ' ').replace(MONEY, ' ').replace(/(?<![\p{L}])(for|on|at|pour|de|a|في|على|متاع)(?![\p{L}])/giu, ' ').replace(/\s+/g, ' ').trim()

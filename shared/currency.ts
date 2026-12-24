@@ -28,3 +28,11 @@ export const symbolOf = (code: string, all: Currencies, lang: string) => shownAs
 /** Dollar and pound signs go before the number, everything else after it. */
 export const isPrefix = (sym: string) => sym === '$' || sym === '£'
 export const withSymbol = (n: string, sym: string) => (isPrefix(sym) ? sym + n : `${n}\u00a0${sym}`)
+
+// ---------- the typed or spoken example, such as "12 dinars taxi" ----------
+const WORDS: Record<string, [en: string, fr: string, ar: string]> = { TND: ['dinars', 'dinars', 'دينار'], USD: ['dollars', 'dollars', 'دولار'], EUR: ['euros', 'euros', 'يورو'], SAR: ['riyals', 'riyals', 'ريال'], GBP: ['pounds', 'pounds', 'جنيه'] }
+/** A currency without a word of its own is left out: "12 taxi" still reads correctly. */
+export function sayExample(code: string, lang: string) {
+  const i = lang === 'ar' ? 2 : lang === 'fr' ? 1 : 0
+  return ['12', WORDS[code]?.[i], lang === 'ar' ? 'تاكسي' : 'taxi'].filter(Boolean).join(' ')
+}
