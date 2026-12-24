@@ -5,6 +5,7 @@ import { all, db, file, get, hashPass, run, setting, token, tx } from './db'
 import { EMAIL, createUser, ensureSuper } from './users'
 import { stitches, streak, type Book, type Profile } from '../shared/logic'
 import { addDays, isDate, iso, range } from '../shared/dates'
+import { DEFAULT_CURRENCIES, checkCurrencies } from '../shared/currency'
 
 // ---------- backups ----------
 const dir = file === ':memory:' ? '' : join(dirname(file), 'backups'), NAME = /^purl-\d{8}-\d{6}-(daily|manual|before|update)\.db$/
@@ -75,7 +76,7 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
       days, series: { joined, active, buys }, users,
       tables: [['Accounts', 'users'], ['Budgets', 'books'], ['Friendships', 'friends'], ['Gifts', 'gifts'], ['Logged-in devices', 'sessions'], ['Admin actions', 'audit']].map(([label, t]) => ({ label, n: get(`SELECT COUNT(*) n FROM ${t}`)!.n })).concat({ label: 'Purchases', n: [...spends.values()].reduce((a, b) => a + b, 0) }),
       bytes: size(file) + size(file + '-wal'), uptime: process.uptime(), memory: process.memoryUsage().rss, node: process.version,
-      version: process.env.PURL_VERSION ?? 'dev', backups: backups(), settings: { signups: setting('signups', true), banner: setting('banner', ''), keep: setting('keep', 7) }, audit: all('SELECT * FROM audit ORDER BY id DESC LIMIT 50'),
+      version: process.env.PURL_VERSION ?? 'dev', backups: backups(), settings: { signups: setting('signups', true), banner: setting('banner', ''), keep: setting('keep', 7), currencies: setting('currencies', DEFAULT_CURRENCIES) }, audit: all('SELECT * FROM audit ORDER BY id DESC LIMIT 50'),
     })
   })
 
@@ -109,6 +110,7 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
     const b = q.body ?? {}, save = (k: string, v: unknown) => run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, JSON.stringify(v))
     if (typeof b.signups === 'boolean') { save('signups', b.signups); log(q, b.signups ? 'Opened sign-up' : 'Closed sign-up') }
     if (typeof b.banner === 'string') { const v = text(b.banner, 200); save('banner', v); log(q, v ? 'Set announcement' : 'Removed announcement', v) }
+    if (b.currencies !== undefined) { const v = checkCurrencies(b.currencies); if (!v) throw new Fail(400, 'currencies'); save('currencies', v); log(q, 'Changed currencies', `${v.list.map(c => c.code).join(', ')} (default ${v.def})`) }
     if (b.keep !== undefined) { const v = Math.min(90, Math.max(1, Math.round(+b.keep) || 7)); save('keep', v); log(q, 'Days to keep backups', String(v)) }
     r.json({})
   })

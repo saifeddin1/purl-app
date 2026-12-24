@@ -4,9 +4,10 @@ import { api, enter, profile, set, useApp } from './store'
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
 import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
-import { Knit } from './ui'
+import { Ball, Knit } from './ui'
 import { Landing, sample } from './Landing'
-import { Today, billReminders } from './Today'
+import { Today } from './Today'
+import { Month, billReminders } from './Month'
 import { Scarves } from './Scarves'
 import { Goals } from './Goals'
 import { Shop } from './Shop'
@@ -21,8 +22,8 @@ import { isPage } from '../shared/routes'
 const where = () => (location.pathname === '/index.html' ? '' : location.pathname.replace(/^\/+|\/+$/g, ''))
 const useRoute = () => { const [h, set] = useState(where); useEffect(() => onRoute(() => set(where())), []); useEffect(() => { scrollTo(0, 0) }, [h]); return h.split('/') }
 const TABS: [string, Key, ReactNode][] = [
-  ['today', 'today', <path d="M4 6h16M4 11h16M4 16h16M7 20v-2M12 20v-2M17 20v-2" />], ['scarves', 'scarves', <path d="M4 5h16v14H4zM4 12h16M10 8.500h4M10 15.500h4" />], ['goals', 'goals', <path d="M6 21V4l12 4-12 4" />],
-  ['shop', 'shop', <path d="M12 4a8 8 0 100 16 8 8 0 000-16zM6 8q8 2 11 10M9 5q8 3 10 9M4.500 13q6-7 13-7" />], ['together', 'together', <path d="M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2.500 20q0-6 5.500-6t5.500 6M15 14q6.500-.5 6.500 6" />],
+  ['today', 'today', <path d="M4 7h16M4 12h16M4 17h10" />], ['month', 'month', <path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" />],
+  ['scarves', 'scarves', <path d="M7 3h10v18l-2.500-2-2.500 2-2.500-2L7 21zM7 9h10M7 14h10" />], ['goals', 'goals', <path d="M6 21V4l12 4-12 4" />], ['together', 'together', <path d="M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2.500 20q0-6 5.500-6t5.500 6M15 14q6.500-.5 6.500 6" />],
 ]
 const Admin = lazy(() => import('./Admin'))
 export function App() {
@@ -35,14 +36,14 @@ export function App() {
   useEffect(() => { if (inward) visit(first, true) }, [inward, first])
   if (!s.ready) return <div className="wait0">Purl{s.offline && <p>{t('e_offline')}</p>}</div>
   // Visitors see the landing page; links into the app, gifts and invites go to the account form.
-  const inside = TABS.some(x => x[0] === page) || page === 'settings' || page === 'admin', auth = inside || ['signup', 'login'].includes(page) || (['gift', 'join'].includes(page) && !!arg), landing = !s.user && !page, admin = s.user?.role === 'super'
+  const inside = TABS.some(x => x[0] === page) || page === 'shop' || page === 'settings' || page === 'admin', auth = inside || ['signup', 'login'].includes(page) || (['gift', 'join'].includes(page) && !!arg), landing = !s.user && !page, admin = s.user?.role === 'super'
   const missing = !!page && (!isPage(location.pathname) || (page === 'admin' && !!s.user && !admin))
-  const body = missing ? <NotFound /> : landing ? <Landing /> : !s.user ? <Welcome key={['login', 'signup'].includes(page) ? 'account' : page} page={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Settings /> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
+  const body = missing ? <NotFound /> : landing ? <Landing /> : !s.user ? <Welcome key={['login', 'signup'].includes(page) ? 'account' : page} page={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'month' ? <Month /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Settings /> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
   const boss = admin && page === 'admin', here = missing || !auth ? '' : page
   return <>
     <header className="top"><div className="in"><a className="logo" href={s.user ? '/today' : '/'}>Purl</a>
-      {s.user ? <><nav aria-label="Purl">{TABS.map(([k, n, d]) => <a key={k} href={'/' + k} aria-current={here === k ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg><span>{t(n)}</span></a>)}</nav>
-        <div className="me">{s.user.role === 'super' && <a href="/admin" className="adminlink" aria-current={here === 'admin' ? 'page' : undefined}>Admin</a>}<a href="/shop" className="purse" title={t('level', { n: level(profile()) + 1 })}><b>{stitches(profile())}</b> {t('stitchesL')}</a><ThemeSwitch /><a href="/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5" /></svg></a></div></>
+      {s.user ? <><nav aria-label="Purl">{TABS.map(([k, n, d]) => <a key={k} href={'/' + k} aria-current={here === k ? 'page' : undefined}><i><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg></i><span>{t(n)}</span></a>)}</nav>
+        <div className="me">{s.user.role === 'super' && <a href="/admin" className="adminlink" aria-current={here === 'admin' ? 'page' : undefined}>Admin</a>}<a href="/shop" className="purse" aria-current={here === 'shop' ? 'page' : undefined} aria-label={`${stitches(profile())} ${t('stitchesL')}. ${t('shop')}`} title={t('level', { n: level(profile()) + 1 })}><Ball c="#25887b" /><b>{stitches(profile()).toLocaleString('en-US')}</b></a><a href="/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.500-4 4.500-6 8-6s6.500 2 8 6" /></svg></a></div></>
         : landing ? <div className="row"><ThemeSwitch /><a className="btn text" href="/login">{t('login')}</a><a className="btn pri wide-only" href="/signup">{t('l_cta')}</a></div>
         : <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}<ThemeSwitch /></div>}</div></header>
     {s.user && s.offline && <p className="offline" role="alert">{t('notSaved')}</p>}

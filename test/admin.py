@@ -39,6 +39,8 @@ st,x=c('a','PUT','/profile',old);ok('an open app cannot overwrite the gift',st==
 b=c('a','GET','/me')[1]['books'][0];today=time.strftime('%Y-%m-%d');b['data']['periods'][today]={'start':today,'end':today,'from':today,'income':1000,'bills':[],'save':0,'already':0,'sp':[{'id':'z','d':today,'a':98765.43,'c':'cafe','n':'SECRETNOTE'}],'done':[],'mend':[],'paid':[],'pics':{}};b['data']['v']='ORIGINAL'
 ok('Ana saves',c('a','PUT','/books/'+b['id'],{'rev':b['rev'],'data':b['data']})[0]==200)
 s,raw=c('s','GET','/admin?days=30&today='+today,raw=True);d=json.loads(raw)
+# the currency list has codes of its own, which are not anybody's friend code
+raw=json.dumps({**d,'settings':{**d['settings'],'currencies':None}}).encode()
 ok('no amounts, notes, passwords or budgets in the dashboard',s==200 and not any(x in raw for x in [b'98765',b'SECRETNOTE',b'"pass"',b'income',b'"profile"',b'"code"']))
 ok('counts right',sum(d['series']['buys'])==1 and sum(d['series']['joined'])==2 and len(d['days'])==30 and [u for u in d['users'] if u['id']==ida][0]['purchases']==1)
 # no lockout
@@ -54,6 +56,13 @@ c('s','PUT','/admin/users/'+ida,{'blocked':False});np=c('s','POST',f'/admin/user
 c('s','PUT','/admin/users/'+ida,{'role':'super',**P});ok('promoted',c('a','GET','/admin')[0]==200);c('s','PUT','/admin/users/'+ida,{'role':'',**P});ok('demoted',c('a','GET','/admin')[0]==403)
 ok('add account',c('s','POST','/admin/users',{'name':'Cy','email':'cy@example.com'})[0]==200 and c('s','POST','/admin/users',{'name':'Cy','email':'CY@example.com'})[0]==409)
 c('s','PUT','/admin/settings',{'signups':False,'banner':'Hello all','keep':3});ok('sign-up closed',c('x','POST','/register',{**A,'email':'x@example.com'})==(403,{'error':'closed'}));ok('announcement reaches people',c('a','GET','/me')[1]['banner']=='Hello all')
+cur={'list':[{'code':'SAR','sym':'ر.س','name':'Riyal'},{'code':'TND','sym':'دت','name':'Dinar'}],'def':'SAR'}
+ok('currencies start with the three defaults',[x['code'] for x in c('a','GET','/me')[1]['currencies']['list']]==['TND','USD','EUR'])
+ok('normal user cannot set currencies',c('a','PUT','/admin/settings',{'currencies':cur})[0]==403)
+ok('bad currency list refused',c('s','PUT','/admin/settings',{'currencies':{'list':[],'def':'SAR'}})[0]==400)
+ok('currencies reach people',c('s','PUT','/admin/settings',{'currencies':cur})[0]==200 and c('a','GET','/me')[1]['currencies']==cur)
+_,nw=c('n','POST','/register',{'email':'nw@example.com','name':'Nw','password':'wool-test-1'}) if c('s','PUT','/admin/settings',{'signups':True})[0]==200 else (0,0)
+ok('new accounts start with the default currency',nw['books'][0]['data']['cur']=='SAR');c('s','PUT','/admin/settings',{'signups':False})
 c('s','POST',f'/admin/users/{ida}/delete',P);ok('deleted',c('a','GET','/me')[0]==401 and q.execute("select count(*) from books where data like '%SECRETNOTE%'").fetchone()[0]==0)
 c('s','POST','/password',{'password':pw,'next':'my-own-password-1'});ok('login file gone once password changed',not os.path.exists(f));P={'password':'my-own-password-1'}
 r=c('s','POST',f'/admin/backups/{bk}/restore',P);ok('restore works',r[0]==200);ok('admin keeps login and new password',c('s','GET','/admin')[0]==200 and c('s2','POST','/login',{'email':em,**P})[0]==200)

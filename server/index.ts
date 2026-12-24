@@ -8,6 +8,7 @@ import { adminRoutes, dailyBackup } from './admin'
 import { calc, current, streak, type Book, type Profile } from '../shared/logic'
 import { iso } from '../shared/dates'
 import { PATTERNS } from '../shared/patterns'
+import { DEFAULT_CURRENCIES, symbolOf, withSymbol } from '../shared/currency'
 
 const PROD = process.env.NODE_ENV === 'production', PORT = +(process.env.PORT ?? 3001), DAY = 864e5
 const app = express()
@@ -72,13 +73,14 @@ function widget(tok: string) {
   const pr: Profile = JSON.parse(u.profile), b = get('SELECT data FROM books WHERE id=?', pr.book), book: Book | null = b ? JSON.parse(b.data) : null
   let today = iso(new Date()); try { today = new Intl.DateTimeFormat('en-CA', { timeZone: pr.tz }).format(new Date()) } catch { /* unknown zone: server date */ }
   const p = book && current(book, today), c = p && calc(p, today), d = c?.at[today]
-  return { ready: !!d, left: d ? Math.round((d.allow - d.spent) * 100) / 100 : 0, cur: book?.cur ?? '', done: !!d?.closed, streak: streak(pr, today), month: c ? Math.round(c.left * 100) / 100 : 0, lang: pr.lang }
+  return { ready: !!d, left: d ? Math.round((d.allow - d.spent) * 100) / 100 : 0, cur: book ? symbolOf(book.cur, setting('currencies', DEFAULT_CURRENCIES), pr.lang) : '', done: !!d?.closed, streak: streak(pr, today), month: c ? Math.round(c.left * 100) / 100 : 0, lang: pr.lang }
 }
 app.get('/api/widget/:token', (q, r) => { r.set('Cache-Control', 'no-store').json(widget(q.params.token)) })
 app.get('/w/:token', (q, r) => {
   const w = widget(q.params.token), T = ({ en: ['Left today', 'Days in a row', 'Open Purl to plan this month'], fr: ['Reste aujourd’hui', 'Jours d’affilée', 'Ouvrez Purl pour planifier ce mois'], ar: ['المتبقي اليوم', 'أيام متتالية', 'افتح Purl لتخطيط هذا الشهر'] } as Record<string, string[]>)[w.lang] ?? []
-  const n = w.left.toLocaleString('en-US'), cur = w.cur.replace(/[^\w]/g, '')
-  r.set('Cache-Control', 'no-store').send(`<!DOCTYPE html><html lang="${w.lang === 'ar' ? 'ar" dir="rtl' : w.lang === 'fr' ? 'fr' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60"><meta name="robots" content="noindex"><title>Purl</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#d5e1ec;color:#14233d;font:18px/1.4 system-ui,sans-serif}b{display:block;font-size:min(26vw,110px);line-height:1}i{display:block;height:26px;margin:18px auto;width:min(80vw,320px);background:repeating-linear-gradient(90deg,#1f2f66 0 9px,#2c4083 9px 12px);border-radius:4px}@media(prefers-color-scheme:dark){body{background:#131c2c;color:#e6edf8}}</style>${w.ready ? `${T[0]}<b>${n}</b>${cur}<i></i>${T[1]}: ${w.streak}` : T[2]}</html>`)
+  // The symbol comes from the admin's list or from an imported file, so it is escaped before it goes into the page.
+  const n = w.left.toLocaleString('en-US'), cur = w.cur.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), pre = withSymbol('', cur) === cur
+  r.set('Cache-Control', 'no-store').send(`<!DOCTYPE html><html lang="${w.lang === 'ar' ? 'ar" dir="rtl' : w.lang === 'fr' ? 'fr' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60"><meta name="robots" content="noindex"><title>Purl</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#d5e1ec;color:#14233d;font:18px/1.4 system-ui,sans-serif}b{display:block;font-size:min(26vw,110px);line-height:1}i{display:block;height:26px;margin:18px auto;width:min(80vw,320px);background:repeating-linear-gradient(90deg,#1f2f66 0 9px,#2c4083 9px 12px);border-radius:4px}@media(prefers-color-scheme:dark){body{background:#131c2c;color:#e6edf8}}</style>${w.ready ? `${T[0]}<b><bdi dir="ltr">${pre ? cur : ''}${n}</bdi></b>${pre ? '' : cur}<i></i>${T[1]}: ${w.streak}` : T[2]}</html>`)
 })
 
 // ---------- everything below needs a session ----------
@@ -93,7 +95,7 @@ app.use('/api', (q: Request, _r: Response, next: NextFunction) => {
 const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data) }))
 function state(id: string) {
   const u = get('SELECT * FROM users WHERE id=?', id)!
-  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role }, banner: setting('banner', ''), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
+  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role }, banner: setting('banner', ''), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
 }
 const mine = (q: Request) => { const b = get('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE books.id=? AND user=?', q.params.id, me(q)); if (!b) throw new Fail(404, 'book'); return b }
 

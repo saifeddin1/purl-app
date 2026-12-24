@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { addDays } from '../shared/dates'
 import { CATS, COL, calc, type Cat, type Period } from '../shared/logic'
 import { set, useApp } from './store'
-import { LANGS, lang, money, setGuestLang, t } from './i18n'
+import { LANGS, lang, allCurrencies, money, setGuestLang, t } from './i18n'
 import { baseColor, cells, paintRow, paintScarf } from './knit'
 import { CatArt } from './cat'
 import { meow } from './meow'
@@ -33,7 +33,7 @@ function TryIt({ today }: { today: string }) {
   buys.forEach((c, i) => p.sp.push({ id: 'b' + i, d: today, a: PRICE[c], c }))
   const x = calc(p, today).at[today], done = { ...p, done: [today] }, left = x.allow - x.spent
   return <div className="try" id="try">
-    <p className="soft">{t(x.over ? 'overBy' : 'canSpend')}</p><p className={x.over ? 'num mid hot' : 'num mid'} aria-live="polite">{money(Math.abs(left), 'TND')}</p>
+    <p className="soft">{t(x.over ? 'overBy' : 'canSpend')}</p><p className={x.over ? 'num mid hot' : 'num mid'} aria-live="polite">{money(Math.abs(left), allCurrencies().def)}</p>
     <Knit deps={[buys, today]} label={t('l_tryRow')} draw={(cv, w) => paintRow(cv, w, p, x, LOOK, x.over ? null : cells(done, calc(done, today).at[today], baseColor(LOOK.base)))} />
     <p className="trysay">{t(x.over ? 'l_tryOver' : 'l_trySay')}</p>
     <div className="yarns">{CATS.map(c => <button key={c} data-try={c} disabled={x.over} onClick={() => setBuys([...buys, c])}><Ball c={COL[c]} /><span>{t(c)} <bdi>{PRICE[c]}</bdi></span></button>)}</div>

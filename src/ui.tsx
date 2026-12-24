@@ -1,8 +1,8 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Look } from '../shared/logic'
 import { pattern } from '../shared/patterns'
 import { CREAM, baseColor, paintGrid } from './knit'
-import { t } from './i18n'
+import { allCurrencies, sym, t } from './i18n'
 import { toast } from './store'
 
 /** A canvas that repaints when its box, the theme, the fonts or `deps` change. */
@@ -34,3 +34,20 @@ export function useDraft(ref: RefObject<HTMLInputElement | null>) { return () =>
 export async function copy(text: string) { try { await navigator.clipboard.writeText(text); toast(t('copied')) } catch { const a = document.createElement('textarea'); a.value = text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); toast(t('copied')) } }
 export function saveFile(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
 export const LinkBox = ({ url, id }: { url: string; id: string }) => <div className="link"><input id={id} readOnly dir="ltr" value={url} onFocus={e => e.target.select()} aria-label="Link" /><button className="line" onClick={() => copy(url)}>{t('copy')}</button></div>
+
+export const Dots = () => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>
+export interface Act { label: string; run: () => void; danger?: boolean }
+/** Actions for one row, kept out of sight until asked for. */
+export function RowMenu({ title, acts }: { title: string; acts: Act[] }) {
+  const [open, setOpen] = useState(false)
+  return <><button type="button" className="more" aria-label={`${t('moreActions')}: ${title}`} aria-haspopup="dialog" onClick={() => setOpen(true)}><Dots /></button>
+    <Modal open={open} onClose={() => setOpen(false)} title={title}><div className="acts">{acts.map(a => <button key={a.label} type="button" className={a.danger ? 'line hot' : 'line'} onClick={() => { setOpen(false); a.run() }}>{a.label}</button>)}</div></Modal></>
+}
+export function Seg<T extends string>({ label, value, options, pick }: { label: string; value: T; options: [T, ReactNode][]; pick: (v: T) => void }) {
+  return <div className="seg" role="radiogroup" aria-label={label}>{options.map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => pick(k)}>{n}</button>)}</div>
+}
+/** A tile per currency the admin allows. One somebody already uses stays on offer after it is removed. */
+export function CurrencyPick({ value, pick }: { value: string; pick: (code: string) => void }) {
+  const codes = [...new Set([...allCurrencies().list.map(c => c.code), value])]
+  return <div className={codes.length > 6 ? 'curs many' : 'curs'} role="radiogroup" aria-label={t('currency')}>{codes.map(c => <button key={c} type="button" role="radio" aria-checked={c === value} data-cur={c} onClick={() => pick(c)}><b><bdi>{sym(c)}</bdi></b>{sym(c) !== c && <span>{c}</span>}</button>)}</div>
+}

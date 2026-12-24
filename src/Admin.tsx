@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { api, me, refresh, toast, useApp } from './store'
 import { errText } from './i18n'
 import { LinkBox, Modal, saveFile } from './ui'
+import { checkCurrencies, shownAs, withSymbol, type Currencies } from '../shared/currency'
 
 // The owner's dashboard, in English only. It works with counts and dates: nobody's amounts or notes are ever sent here.
 interface Person { id: string; name: string; email: string; role: string; blocked: boolean; created: string; seen: number; devices: number; friends: number; purchases: number; active: number; last: string | null; streak: number; stitches: number }
 interface Backup { name: string; kind: string; at: number; bytes: number }
-interface Data { days: string[]; series: { joined: number[]; active: number[]; buys: number[] }; users: Person[]; tables: { label: string; n: number }[]; bytes: number; uptime: number; memory: number; node: string; version: string; backups: Backup[]; settings: { signups: boolean; banner: string; keep: number }; audit: { id: number; at: string; who: string; what: string; target: string }[] }
+interface Data { days: string[]; series: { joined: number[]; active: number[]; buys: number[] }; users: Person[]; tables: { label: string; n: number }[]; bytes: number; uptime: number; memory: number; node: string; version: string; backups: Backup[]; settings: { signups: boolean; banner: string; keep: number; currencies: Currencies }; audit: { id: number; at: string; who: string; what: string; target: string }[] }
 interface Ask { title: string; text: string; go: string; hot?: boolean; run: (password: string) => Promise<unknown> }
 
 const num = (n: number) => n.toLocaleString('en-US'), utc = (s: string) => new Date(s.length > 10 ? s.replace(' ', 'T') + 'Z' : s + 'T12:00:00')
@@ -75,7 +76,8 @@ export default function Admin() {
 
     <div className="band alt" id="control"><div className="in cols"><section><h2>Site controls</h2>
         <label className="tick"><input id="signups" type="checkbox" checked={d.settings.signups} onChange={e => setting({ signups: e.target.checked }, e.target.checked ? 'Sign-up is open.' : 'Sign-up is closed.')} />New people can sign up</label>
-        <form className="form" onSubmit={e => { e.preventDefault(); void setting({ banner: banner ?? '' }, banner?.trim() ? 'Announcement is live.' : 'Announcement removed.').then(ok => ok && setBanner(null)) }}><label>Announcement<textarea id="banner" rows={2} maxLength={200} placeholder="Shown to everyone at the top of the app" value={banner ?? d.settings.banner} onChange={e => setBanner(e.target.value)} /><small className="soft">Leave empty to show nothing.</small></label><div><button className="pri" disabled={banner === null}>Save announcement</button></div></form></section>
+        <form className="form" onSubmit={e => { e.preventDefault(); void setting({ banner: banner ?? '' }, banner?.trim() ? 'Announcement is live.' : 'Announcement removed.').then(ok => ok && setBanner(null)) }}><label>Announcement<textarea id="banner" rows={2} maxLength={200} placeholder="Shown to everyone at the top of the app" value={banner ?? d.settings.banner} onChange={e => setBanner(e.target.value)} /><small className="soft">Leave empty to show nothing.</small></label><div><button className="pri" disabled={banner === null}>Save announcement</button></div></form>
+        <CurrencyCard value={d.settings.currencies} save={(c, done) => setting({ currencies: c }, done)} /></section>
       <section><h2>Admin history</h2><ul className="files history" tabIndex={0} aria-label="Admin history">{d.audit.map(a => <li key={a.id}><div><b>{a.what}</b><small className="soft">{a.target && <>{a.target}<br /></>}{time(a.at)}, by {a.who}</small></div></li>)}{!d.audit.length && <li>Nothing yet. Every action here is written down.</li>}</ul></section></div></div>
 
     <Modal open={!!p && !ask && !pass} onClose={() => setWho('')} title={p?.name ?? ''}>{p && <Manage key={p.id} p={p} mine={mine} act={act} url={url} ask={setAsk} shown={x => setPass({ email: p.email, pass: x })} load={load} close={() => setWho('')} />}</Modal>
@@ -85,6 +87,21 @@ export default function Admin() {
   </div>
 }
 
+/** The currencies people can pick in Settings and when they plan a month, in this order. */
+function CurrencyCard({ value, save }: { value: Currencies; save: (c: Currencies, done: string) => Promise<boolean> }) {
+  const [code, setCode] = useState(''), [sym, setSym] = useState(''), [name, setName] = useState(''), { list, def } = value
+  const next: Currencies = { list: [...list, { code: code.trim().toUpperCase(), sym: sym.trim(), name: name.trim() }], def }
+  const move = (i: number, by: number) => { const l = [...list]; [l[i], l[i + by]] = [l[i + by], l[i]]; void save({ list: l, def }, 'Order saved.') }
+  return <div id="currencies" className="curadmin"><h3>Currencies people can pick</h3>
+    <p className="soft small">Removing one doesn’t touch people already using it: they keep it until they pick another. The default can’t be removed.</p>
+    <ul className="files">{list.map((c, i) => <li key={c.code} data-cur={c.code}><div><b>{c.code}</b><small className="soft">{c.name}. Shows as <bdi>{withSymbol('85.89', shownAs(c.code, c.sym, 'en'))}</bdi>{shownAs(c.code, c.sym, 'en') !== c.sym && <>, and as <bdi>{withSymbol('85.89', c.sym)}</bdi> in Arabic</>}</small></div><div className="row">
+      <button type="button" className="text" disabled={!i} onClick={() => move(i, -1)} aria-label={`Move ${c.code} up`}>↑</button><button type="button" className="text" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${c.code} down`}>↓</button>
+      <label className="tick"><input type="radio" name="curdef" checked={c.code === def} onChange={() => void save({ list, def: c.code }, `${c.code} is the default.`)} />Default</label>
+      <button type="button" className="text hot" disabled={c.code === def} onClick={() => void save({ list: list.filter(x => x.code !== c.code), def }, `${c.code} removed.`)}>Remove</button></div></li>)}</ul>
+    <form className="curadd" onSubmit={e => { e.preventDefault(); if (!checkCurrencies(next)) return; void save(next, `${next.list.at(-1)!.code} added.`).then(ok => { if (ok) { setCode(''); setSym(''); setName('') } }) }}>
+      <label>Code<input id="curcode" maxLength={4} placeholder="SAR" value={code} onChange={e => setCode(e.target.value.toUpperCase())} /></label><label>Symbol<input id="cursym" maxLength={4} placeholder="ر.س" value={sym} onChange={e => setSym(e.target.value)} /></label><label>Name<input id="curname" maxLength={40} placeholder="Saudi riyal" value={name} onChange={e => setName(e.target.value)} /></label>
+      <button className="pri" disabled={!checkCurrencies(next)}>Add currency</button></form></div>
+}
 const Tile = ({ n, label, more }: { n: string; label: string; more: string }) => <div><b className="num">{n}</b><span>{label}</span><small className="soft">{more}</small></div>
 /** Anything that cannot be taken back, or opens someone's data, asks for the admin's own password first. */
 function Confirm({ ask, close }: { ask: Ask; close: () => void }) {

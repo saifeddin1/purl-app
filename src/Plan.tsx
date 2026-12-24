@@ -3,8 +3,8 @@ import { addDays, daysBetween, nextOnDay } from '../shared/dates'
 import { bounds, heldFor, syncDays, current, free, num, setPayday, uid, type Plan as P } from '../shared/logic'
 import { app, book, changeBook, toast } from './store'
 import { dShort, money, t } from './i18n'
+import { CurrencyPick } from './ui'
 
-export const CURS = ['TND', 'EUR', 'USD', 'SAR', 'GBP', 'AED', 'MAD', 'DZD', 'EGP', 'CAD', 'CHF']
 /** Month plan: used to start a month and to edit the one that is open. */
 export function PlanForm({ done, startKey }: { done?: () => void; startKey?: string }) {
   const b = book(), today = app().today, own = startKey ? b.periods[startKey] : current(b, today)
@@ -27,8 +27,8 @@ export function PlanForm({ done, startKey }: { done?: () => void; startKey?: str
     })
     toast(t('planSaved')); done?.(); if (!own) scrollTo({ top: 0 })
   }}>
-    <div className="two"><label>{t('income')}<input id="inc" inputMode="decimal" placeholder="0" value={inc} onChange={e => setInc(e.target.value)} /></label>
-      <label>{t('currency')}<select id="cur" value={cur} onChange={e => setCur(e.target.value)}>{[...new Set([...CURS, cur])].map(c => <option key={c}>{c}</option>)}</select></label></div>
+    <label>{t('income')}<input id="inc" inputMode="decimal" placeholder="0" value={inc} onChange={e => setInc(e.target.value)} /></label>
+    <fieldset><legend>{t('currency')}</legend><CurrencyPick value={cur} pick={setCur} /></fieldset>
     {live && <label>{t('paydayQ')}<input id="payday" inputMode="numeric" value={pay} onChange={e => setPay(e.target.value)} /><small>{t('paydayHint')} {t('monthRange', { a: dShort(span.start), b: dShort(span.end) })}</small></label>}
     <fieldset><legend>{t('billsQ')}</legend>
       <div className="bill heads" aria-hidden="true"><span>{t('billName')}</span><span>{t('amount')}</span><span>{t('dueDay')}</span><span /></div>

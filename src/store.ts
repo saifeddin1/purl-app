@@ -1,6 +1,8 @@
 import { visit } from './route'
 import { useSyncExternalStore } from 'react'
 import { iso } from '../shared/dates'
+import { setCurrencies } from './i18n'
+import type { Currencies } from '../shared/currency'
 import { choosePicture, current, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string }
@@ -55,17 +57,17 @@ export const info = () => s.info.find(b => b.id === bookId())!
 export const allBooks = () => Object.entries(docs).map(([id, d]) => ({ id, book: d.data }))
 export const pending = () => !!prof && (prof.queue.length > 0 || Object.values(docs).some(d => d.queue.length > 0))
 
-type Server = { user: User; banner: string; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
+type Server = { user: User; banner: string; currencies: Currencies; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
 export function takeBooks(list: Server['books']) {
   const next: typeof docs = {}
   for (const b of list) { const o = docs[b.id]; if (o) { o.take(b.data, b.rev); next[b.id] = o } else next[b.id] = new Doc('/books/' + b.id, b.data, b.rev) }
   docs = next; set({ info: list.map(({ id, name }) => ({ id, name })) })
 }
 export function enter(d: Server) {
-  prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, banner: d.banner, ready: true }); tidyUp()
+  setCurrencies(d.currencies); prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, banner: d.banner, ready: true }); tidyUp()
 }
 export async function refresh() {
-  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); set({ user: d.user, banner: d.banner, offline: false }); tidyUp() }
+  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); setCurrencies(d.currencies); set({ user: d.user, banner: d.banner, offline: false }); tidyUp() }
   catch (e) { const x = e as ApiError; if (x.status === 401) set({ user: null, ready: true }); else { set({ offline: true }); if (!s.ready) setTimeout(refresh, 3000) } }
 }
 export async function logout() { await api('POST', '/logout', {}).catch(() => {}); set({ user: null }); visit('/') }

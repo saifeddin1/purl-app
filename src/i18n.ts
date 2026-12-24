@@ -1,4 +1,5 @@
 import { profile, app } from './store'
+import { DEFAULT_CURRENCIES, symbolOf, withSymbol, type Currencies } from '../shared/currency'
 // key: [English, French, Arabic]. {x} is filled in by the caller.
 const D = {
   tagline: ['Knit your month into a scarf', 'Tricotez votre mois en écharpe', 'انسج شهرك وشاحًا'],
@@ -38,6 +39,16 @@ const D = {
   e_friend: ['Nobody has that friend code.', 'Personne n’a ce code ami.', 'لا أحد لديه هذا الرمز.'], e_self: ['That is your own code. Send it to a friend.', 'C’est votre propre code. Envoyez-le à un ami.', 'هذا رمزك أنت. أرسله إلى صديق.'], e_gift: ['This gift link is not valid.', 'Ce lien cadeau n’est pas valide.', 'رابط الهدية غير صالح.'], e_own: ['This is your own gift. Send the link to a friend.', 'C’est votre propre cadeau. Envoyez le lien à un ami.', 'هذه هديتك أنت. أرسل الرابط إلى صديق.'], e_taken_gift: ['Someone has already opened this gift.', 'Ce cadeau a déjà été ouvert.', 'سبق أن فُتحت هذه الهدية.'], 
   notSaved: ['Not saved yet. Trying again.', 'Pas encore enregistré. Nouvel essai.', 'لم يُحفظ بعد. جارٍ إعادة المحاولة.'],
   today: ['Today', 'Aujourd’hui', 'اليوم'], scarves: ['Scarves', 'Écharpes', 'الأوشحة'], goals: ['Goals', 'Objectifs', 'الأهداف'], shop: ['Wool shop', 'Mercerie', 'المتجر'], together: ['Together', 'Ensemble', 'معًا'], darkMode: ['Dark mode', 'Mode sombre', 'الوضع الداكن'], settings: ['Settings', 'Réglages', 'الإعدادات'],
+  month: ['Month', 'Mois', 'الشهر'], spending: ['Spending', 'Dépenses', 'المصاريف'], billsTab: ['Bills', 'Factures', 'الفواتير'], insights: ['Insights', 'Bilan', 'تحليل'],
+  logIt: ['Log a purchase', 'Noter un achat', 'سجّل مشترياتك'], knitsToday: ['Knits into today’s row', 'Tricoté dans le rang du jour', 'تُنسج في صف اليوم'], knitsThat: ['Knits into that day’s row', 'Tricoté dans le rang de ce jour', 'تُنسج في صف ذلك اليوم'],
+  noteOr: ['Note, or “12 dinars taxi”', 'Note, ou « 12 dinars taxi »', 'ملاحظة، أو «12 دينار تاكسي»'], tapWool: ['Tap its wool to save', 'Touchez sa laine pour enregistrer', 'المس خيطه للحفظ'],
+  recent: ['Recent', 'Récents', 'آخر المشتريات'], seeAll: ['See all', 'Tout voir', 'عرض الكل'], moreActions: ['More actions', 'Plus d’actions', 'خيارات أخرى'],
+  openScarf: ['Open scarf', 'Ouvrir l’écharpe', 'افتح الوشاح'], earlier: ['Other scarves', 'Autres écharpes', 'أوشحة أخرى'], onNeedles: ['On the needles', 'Sur les aiguilles', 'قيد النسج'],
+  prevMonth: ['Previous month', 'Mois précédent', 'الشهر السابق'], nextMonth: ['Next month', 'Mois suivant', 'الشهر التالي'], daysLeftN: ['{n} days left', '{n} jours restants', 'بقي {n} يومًا'], spentSoFar: ['Spent so far', 'Dépensé', 'المصروف حتى الآن'], leftLabel: ['Left this month', 'Reste ce mois', 'المتبقي هذا الشهر'],
+  howStreaks: ['How streaks work', 'Comment marchent les séries', 'كيف تعمل السلسلة'], dismiss: ['Hide for today', 'Masquer pour aujourd’hui', 'أخفِه اليوم'], skeinNudge: ['says a mystery skein is waiting for you.', 'annonce qu’un écheveau mystère vous attend.', 'يقول إن لفافة غموض بانتظارك.'], toShop: ['Go to the wool shop', 'Aller à la mercerie', 'إلى المتجر'],
+  appearance: ['Appearance', 'Apparence', 'المظهر'], themeL: ['Light', 'Clair', 'فاتح'], themeD: ['Dark', 'Sombre', 'داكن'], themeA: ['Auto', 'Auto', 'تلقائي'], themeGroup: ['Theme', 'Thème', 'السمة'], moreColours: ['More colours in the wool shop', 'Plus de couleurs à la mercerie', 'المزيد من الألوان في المتجر'],
+  moneySet: ['Money', 'Argent', 'المال'], curHint: ['Shown next to every amount, like {x}. Past amounts aren’t converted.', 'Affiché à côté de chaque montant, comme {x}. Les anciens montants ne sont pas convertis.', 'تظهر بجانب كل مبلغ، مثل {x}. لا يتم تحويل المبالغ السابقة.'], dayMinus: ['Earlier day', 'Jour plus tôt', 'يوم أبكر'], dayPlus: ['Later day', 'Jour plus tard', 'يوم أبعد'],
+  tryIt: ['Try', 'Tester', 'جرّب'], shopBack: ['Back to Today', 'Retour à aujourd’hui', 'العودة إلى اليوم'], stitchesYours: ['Your stitches', 'Vos mailles', 'غرزك'], e_currencies: ['That currency list can’t be used.', 'Cette liste de devises n’est pas valide.', 'قائمة العملات غير صالحة.'],
   planTitle: ['Plan this month', 'Planifiez ce mois', 'خطط لهذا الشهر'], editPlan: ['Edit plan', 'Modifier le plan', 'تعديل الخطة'], income: ['Money coming in', 'Revenus du mois', 'الدخل'], currency: ['Currency', 'Devise', 'العملة'],
   paydayQ: ['My month starts on day', 'Mon mois commence le', 'يبدأ شهري يوم'], paydayHint: ['Pick the day you’re paid, from 1 to 28.', 'Choisissez votre jour de paie, de 1 à 28.', 'اختر يوم استلام الراتب، من 1 إلى 28.'],
   billsQ: ['Bills you can’t avoid', 'Factures fixes', 'فواتير لا مفر منها'], billName: ['Bill name', 'Nom', 'اسم الفاتورة'], amount: ['Amount', 'Montant', 'المبلغ'], dueDay: ['Due day', 'Échéance', 'يوم الدفع'], addBill: ['Add a bill', 'Ajouter une facture', 'أضف فاتورة'], remove: ['Remove', 'Retirer', 'حذف'],
@@ -167,7 +178,11 @@ export function t(k: Key | string, v: Record<string, string | number> = {}): str
 const loc = () => ({ en: 'en-GB', fr: 'fr-FR', ar: 'ar-TN-u-nu-latn' })[lang()] ?? 'en-GB'
 export const n2 = (n: number) => { const r = Math.round(n * 100) / 100 || 0; return new Intl.NumberFormat(lang() === 'fr' ? 'fr-FR' : 'en-US', { maximumFractionDigits: 2 }).format(r) }
 /** Amounts are wrapped so that they never flip inside Arabic text. */
-export const money = (n: number, cur: string) => `\u2066${n2(n)}\u00a0${cur}\u2069`
+let currencies = DEFAULT_CURRENCIES
+export const setCurrencies = (c?: Currencies) => { currencies = c ?? DEFAULT_CURRENCIES }
+export const allCurrencies = () => currencies
+export const sym = (cur: string) => symbolOf(cur, currencies, lang())
+export const money = (n: number, cur: string) => `\u2066${withSymbol(n2(n), sym(cur))}\u2069`
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(loc(), { ...o, timeZone: 'UTC' }).format(new Date(d + 'T12:00:00Z'))
 export const dShort = (d: string) => fmt(d, { day: 'numeric', month: 'short' })
 export const dLong = (d: string) => fmt(d, { weekday: 'short', day: 'numeric', month: 'long' })

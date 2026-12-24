@@ -1,6 +1,7 @@
 import { chmodSync, rmSync, writeFileSync } from 'node:fs'
+import { DEFAULT_CURRENCIES } from '../shared/currency'
 import { dirname, join } from 'node:path'
-import { code, file, get, hashPass, run, token, tx } from './db'
+import { code, file, get, hashPass, run, setting, token, tx } from './db'
 import { newBook, newProfile, uid } from '../shared/logic'
 
 export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -8,7 +9,7 @@ export function createUser(email: string, name: string, pass: string, o: { lang?
   const id = uid(), book = uid(), pr = { ...newProfile(o.lang, o.tz), book }, h = hashPass(pass)
   tx(() => {
     run('INSERT INTO users (id,email,name,pass,code,profile,role) VALUES (?,?,?,?,?,?,?)', id, email, name, h, code(), JSON.stringify(pr), o.role ?? '')
-    run('INSERT INTO books (id,name,data) VALUES (?,?,?)', book, name, JSON.stringify(newBook()))
+    run('INSERT INTO books (id,name,data) VALUES (?,?,?)', book, name, JSON.stringify(newBook(setting('currencies', DEFAULT_CURRENCIES).def)))
     run('INSERT INTO members VALUES (?,?)', book, id)
   })
   return id
