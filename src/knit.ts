@@ -39,12 +39,12 @@ export function setup(cv: HTMLCanvasElement, W: number, H: number, R = Math.min(
 
 /** The 81 stitches of a day, column by column. Spending fills from the left, the picture sits on top. */
 export function cells(p: Period, x: Day, base: string, plain = false): string[] {
-  const fill: string[] = [], out: string[] = []
+  const fill: string[] = [], out: string[] = [], gold = p.gold?.includes(x.d)
   if (x.spent > 0) {
     const n = x.over ? 81 : Math.max(3, Math.round(81 * x.spent / x.allow)); let acc = 0
     for (const i of x.items) { acc += i.a; const to = Math.round(n * acc / x.spent); while (fill.length < to) fill.push(COL[i.c as Cat] ?? COL.other) }
   }
-  for (let c = 0; c < 27; c++) for (let r = 0; r < 3; r++) out.push(x.show && !plain && lit(p, x.d, r, c) ? (x.mended ? GOLD : CREAM) : fill[c * 3 + r] ?? base)
+  for (let c = 0; c < 27; c++) for (let r = 0; r < 3; r++) out.push(x.show && !plain && lit(p, x.d, r, c) ? (x.mended ? GOLD : CREAM) : gold && r === 1 && c % 2 === 0 ? GOLD : fill[c * 3 + r] ?? base)
   return out
 }
 function lit(p: Period, d: string, r: number, c: number) {

@@ -1,7 +1,7 @@
 import { onRoute, visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { addDays, daysBetween, isDate, monday } from '../shared/dates'
-import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, level, makeQuests, num, openSkein, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
+import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, guessCat, level, makeQuests, num, openSkein, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Book, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
 import { seasonPatterns } from '../shared/patterns'
 import { cells, baseColor, paintRow, paintScarf, type Anim, type Geo } from './knit'
 import { act, app, book, bookId, changeBook, changeProfile, me, profile, set, toast, useApp } from './store'
@@ -10,11 +10,12 @@ import { CatArt } from './cat'
 import { meow } from './meow'
 import { Ball, Knit, Modal, PatternArt } from './ui'
 import { PlanForm } from './Plan'
+import { Basket, BigDays, CatSays, PullOut, Worth, letWait } from './Extras'
 
 const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d'); return isDate(d) ? d : null }
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
-  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null), [entry, setEntry] = useState(0)
+  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null), [entry, setEntry] = useState(0), [pull, setPull] = useState(false)
   const [plan, setPlan] = useState(false), [pics, setPics] = useState(false), [anim, setAnim] = useState<Anim | null>(null)
   const input = useRef<HTMLInputElement>(null), geo = useRef<Geo | null>(null), raf = useRef(0)
   // The day being looked at is part of the address, so back, forward, reload and links all work. No day means today.
@@ -31,15 +32,15 @@ export function Today() {
   const rest = C.N - 1 - daysBetween(p.from, day), left = x.allow - x.spent, waiting = C.days.filter(d => d.waiting), slot = slotOf(p, edge), picId = p.pics[slot.w]
 
   /** Runs a change on this month, plays the knitting, and says what was earned. */
-  const change = (f: (q: Period) => void, msg: string, undo?: (q: Period) => void, logged = false) => {
+  const change = (f: (q: Period, d: Book) => void, msg: string, undo?: (q: Period, d: Book) => void, logged = false) => {
     const was = cells(p, x, base), lv = level(pr), sk = pr.skeins, st = streak(pr, s.today), key = p.start
-    act(d => { const q = d.periods[key]; if (q) f(q) }, logged)
+    act(d => { const q = d.periods[key]; if (q) f(q, d) }, logged)
     const q = book().periods[key], C1 = calc(q, s.today), pr1 = profile(), st1 = streak(pr1, s.today), fresh = C1.pics.find(z => !C.pics.some(o => o.w === z.w))
     // Overspending upsets the cat, whether by a purchase or by closing an overspent row. Closing or mending a row pleases it.
     const y = C1.at[day], closed = q.done.length > p.done.length
     if (y.over && !y.mended && (y.spent > x.spent || !x.over || closed)) { set({ feel: 'sad' }); meow('upset') }
     else if (closed || q.mend.length > p.mend.length) { set({ feel: 'happy' }); meow('happy') }
-    toast(fresh ? t('tPicture', { p: t('p_' + fresh.id) }) : level(pr1) > lv ? t('tLevel', { l: t('l' + level(pr1)) }) : pr1.skeins > sk ? t('tSkein') : C1.needles > C.needles ? t('tNeedle') : st1 > st && st1 % 7 === 0 ? t('tStreak', { n: st1 }) : msg, undo && (() => changeBook(d => { const q = d.periods[key]; if (q) undo(q) })))
+    toast(fresh ? t('tPicture', { p: t('p_' + fresh.id) }) : level(pr1) > lv ? t('tLevel', { l: t('l' + level(pr1)) }) : pr1.skeins > sk ? t('tSkein') : C1.needles > C.needles ? t('tNeedle') : st1 > st && st1 % 7 === 0 ? t('tStreak', { n: st1 }) : msg, undo && (() => changeBook(d => { const q = d.periods[key]; if (q) undo(q, d) })))
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) return
     cancelAnimationFrame(raf.current); const t0 = performance.now(), step = (now: number) => { const v = (now - t0) / 800; if (v >= 1.12) return setAnim(null); setAnim({ d: day, was, t: Math.max(0, v) }); raf.current = requestAnimationFrame(step) }
     setAnim({ d: day, was, t: 0 }); raf.current = requestAnimationFrame(step)
@@ -72,10 +73,12 @@ export function Today() {
         <p id="can" className={'num' + (left < -.005 && !x.mended ? ' hot' : '')} dir="ltr">{n2(Math.abs(left))}<small>{b.cur}</small></p>
         <p id="say" className={warn ? 'hot' : ''} aria-live="polite">{say}</p>
         <Knit className="strip" deps={[p, day, s.today, ghost?.join(), anim?.t, pr.look.base]} draw={(cv, w) => paintRow(cv, w, p, x, pr.look, ghost, anim)} />
+        {isToday && p === cur && <CatSays key={bookId()} p={p} change={change} />}
         {quick.length > 0 ? <div className="quick" aria-label={t('quick')}>{quick.map(q => <span key={q.id} className="chip"><button onClick={() => log(q.c, q.a, q.n)}><i style={{ background: COL[q.c] }} />{q.n || t(q.c)} <b>{n2(q.a)}</b></button><button className="pin" title={t(q.pinned ? 'unpin' : 'pin')} aria-label={`${t(q.pinned ? 'unpin' : 'pin')} ${q.n || t(q.c)}`} aria-pressed={!!q.pinned} onClick={() => changeBook(d => { if (q.pinned) d.pins = d.pins.filter(z => z.id !== q.id); else if (!d.pins.some(z => z.id === q.id)) d.pins.push({ id: q.id, n: q.n, a: q.a, c: q.c }) })}><Pinned on={!!q.pinned} /></button></span>)}</div> : <p className="soft small">{t('quickHint')}</p>}
         <div className="log"><label>{t('amount')}<input id="amt" ref={input} inputMode="decimal" autoComplete="off" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} /></label><label>{t('note')}<input id="note" maxLength={40} autoComplete="off" value={note} onChange={e => setNote(e.target.value)} /></label></div>
         <p className="soft">{hint && a ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('pickWool')}</p>
         <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>
+        {a > 0 && !editId && isToday && <button className="text" id="notyet" onClick={() => { letWait(note, a, hint ?? guessCat(note)); setAmt(''); setNote(''); setHint(null); setEntry(n => n + 1) }}>{t('xNotYet')}</button>}
         <SayIt key={entry} onRead={fill} />
         <div className="row">{!x.closed && <button id="fin" className="pri" onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{t(x.spent ? 'finish' : isToday ? 'finishFree' : 'finishFreeThat')}</button>}
           {x.over && x.closed && !x.mended && C.needles > 0 && <button id="mend" className="line" onClick={() => change(q => { if (!q.mend.includes(day)) q.mend.push(day) }, t('tMended'), q => { q.mend = q.mend.filter(d => d !== day) })}>{t('mend')}</button>}</div>
@@ -92,11 +95,12 @@ export function Today() {
       </div>
     </div></div>
     <div className="band deep"><div className="in cols">
-      <div className="stack"><Quests />
-      <section><h2>{t('where')}</h2>{story(p, s.today).cats.map((c, _, l) => <div className="bar" key={c.c}><span>{t(c.c)}</span><span><i style={{ width: c.a / l[0].a * 100 + '%', background: COL[c.c] }} /></span><b>{m(c.a)}</b></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</section></div>
-      <div className="stack"><Bills /><Afford />
-      <section><h2>{t('every')}</h2><div className="list" tabIndex={p.sp.length > 9 ? 0 : undefined}>{[...p.sp].sort((x, y) => (x.d === y.d ? (y.id > x.id ? 1 : -1) : y.d > x.d ? 1 : -1)).map(i => <div className="it" key={i.id}><i style={{ background: COL[i.c] }} /><span>{i.n || t(i.c)}<small>{dShort(i.d)}</small></span><b dir="ltr">{n2(i.a)}</b><button className="text" onClick={() => { setEdit(i.id); open(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setHint(null); setEntry(n => n + 1); input.current?.focus() }}>{t('edit')}</button><button className="text" onClick={() => { if (editId === i.id) { setEdit(null); setAmt('') } const k = p.start; changeBook(d => { const q = d.periods[k]; if (q) q.sp = q.sp.filter(z => z.id !== i.id) }); toast(t('tRemoved'), () => changeBook(d => { d.periods[k]?.sp.push(i) })) }}>{t('remove')}</button></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</div></section></div>
+      <div className="stack"><Quests /><Basket change={change} />
+      <section><h2>{t('where')}</h2>{story(p, s.today).cats.map((c, _, l) => <div className="bar" key={c.c}><span>{t(c.c)}</span><span><i style={{ width: c.a / l[0].a * 100 + '%', background: COL[c.c] }} /></span><b>{m(c.a)}</b></div>)}{!p.sp.length ? <p>{t('firstBuy')}</p> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}</section><Worth /></div>
+      <div className="stack"><Bills /><BigDays p={cur} /><Afford />
+      <section id="every"><h2>{t('every')}</h2><div className="list" tabIndex={p.sp.length > 9 ? 0 : undefined}>{[...p.sp].sort((x, y) => (x.d === y.d ? (y.id > x.id ? 1 : -1) : y.d > x.d ? 1 : -1)).map(i => <div className="it" key={i.id}><i style={{ background: COL[i.c] }} /><span>{i.n || t(i.c)}<small>{dShort(i.d)}</small></span><b dir="ltr">{n2(i.a)}</b><button className="text" onClick={() => { setEdit(i.id); open(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setHint(null); setEntry(n => n + 1); input.current?.focus() }}>{t('edit')}</button><button className="text" onClick={() => { if (editId === i.id) { setEdit(null); setAmt('') } const k = p.start; changeBook(d => { const q = d.periods[k]; if (q) q.sp = q.sp.filter(z => z.id !== i.id) }); toast(t('tRemoved'), () => changeBook(d => { d.periods[k]?.sp.push(i) })) }}>{t('remove')}</button></div>)}{!p.sp.length && <p>{t('firstBuy')}</p>}</div></section></div>
     </div></div>
+    <PullOut p={p} open={pull} onClose={() => setPull(false)} />
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}><PlanForm done={() => setPlan(false)} /></Modal>
     <Modal open={pics} onClose={() => setPics(false)} title={t('choosePic')} wide><div className="cards">{deck(pr, s.today).map(id => <button key={id} className="card" aria-pressed={id === picId} onClick={() => { const k = p.start, w = slot.w; changeBook(d => { d.periods[k].pics[w] = id }); setPics(false) }}><PatternArt id={id} look={pr.look} /><span className="cname">{t('p_' + id)}</span>{seasonPatterns(s.today).includes(id) && <small>{t('season')}</small>}</button>)}</div></Modal>
   </>

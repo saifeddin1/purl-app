@@ -61,4 +61,15 @@ export function seasonOf(date: string): string {
   if (m === 12 || m <= 2) return 'winter'
   return ''
 }
+export type Feast = 'ramadan' | 'eidf' | 'eida' | 'school' | 'gifts'
+/** The next date of each big day of the year. Moon months can start a day earlier or later than calculated. */
+export function feasts(today: string): { kind: Feast; d: string }[] {
+  const out = new Map<Feast, string>(), t = Date.parse(today + 'T12:00:00Z')
+  for (let i = 2; i < 400 && out.size < 5; i++) {
+    const d = new Date(t + i * 864e5).toISOString().slice(0, 10), h = hijri(d), md = d.slice(5)
+    const k: Feast | null = md === '09-01' ? 'school' : md === '12-20' ? 'gifts' : h.d === 1 && h.m === 9 ? 'ramadan' : h.d === 1 && h.m === 10 ? 'eidf' : h.d === 10 && h.m === 12 ? 'eida' : null
+    if (k && !out.has(k)) out.set(k, d)
+  }
+  return [...out].map(([kind, d]) => ({ kind, d }))
+}
 export const seasonPatterns = (date: string) => { const s = seasonOf(date); return s ? PATTERNS.filter(p => p.season === s).map(p => p.id) : [] }

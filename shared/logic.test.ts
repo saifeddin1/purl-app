@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as L from './logic'
 import { addDays, monday, range } from './dates'
-import { seasonOf } from './patterns'
+import { feasts, seasonOf } from './patterns'
 
 const period = (o: Partial<L.Period> = {}): L.Period => ({ start: '2027-01-01', end: '2027-01-31', from: '2027-01-01', income: 1000, bills: [], save: 70, already: 0, sp: [], done: [], mend: [], paid: [], pics: { 0: 'star' }, ...o })
 const book = (p: L.Period): L.Book => ({ ...L.newBook(), periods: { [p.start]: p } })
@@ -107,3 +107,55 @@ test('real pages are known and anything else is not', () => {
   for (const p of ['/', '/index.html', '/today', '/today/', '/admin', '/gift/abc', '/join/abc']) assert.equal(isPage(p), true, p)
   for (const p of ['/nonsense', '/today/x', '/gift', '/join/', '/gift/a/b', '//today', '/Today']) assert.equal(isPage(p), false, p)
 })
+
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < .01, `${a} is not ${b}`)
+test('waiting basket: letting go keeps the money and leaves a gold thread', () => {
+  const b = book(period()), w = L.newWish('Headphones', 90, 'fun', '2027-01-08'); b.basket = [w]
+  assert.equal(w.ask, '2027-01-10'); assert.equal(L.waitingFor(b).length, 1)
+  L.letGo(b, w.id, '2027-01-10'); L.letGo(b, w.id, '2027-01-11')
+  assert.deepEqual(b.periods['2027-01-01'].gold, ['2027-01-10']); assert.deepEqual(L.keptBy(b, '2027-01-12'), { n: 1, a: 90 }); assert.equal(L.keptBy(b, '2028-01-01').n, 0)
+})
+test('money handed to a goal comes off the days after, never off today', () => {
+  const p = period(), t = '2027-01-11', c = L.calc(p, t), d = L.calc({ ...p, moved: [{ id: 'm', d: t, a: 100 }] }, t)
+  assert.equal(d.at[t].allow, c.at[t].allow); assert.equal(d.at[t].over, false); near(d.left, c.left - 100); near(d.at['2027-01-12'].allow, c.at['2027-01-12'].allow - 5)
+  near(L.spare(p, t), c.left - c.at[t].allow); assert.equal(L.spare(p, '2027-01-31'), 0)
+})
+test('big days: put aside daily, across months, and given back on the day', () => {
+  const b = book(period()); b.periods['2027-02-01'] = period({ start: '2027-02-01', from: '2027-02-01', end: '2027-02-28' })
+  const plain = structuredClone(b), h = L.planDay('Eid', 'eidf', '2027-02-11', 310, '2027-01-11'); b.days = [h]; L.syncDays(b)
+  const jan = L.calc(b.periods['2027-01-01'], '2027-02-20'), jan0 = L.calc(plain.periods['2027-01-01'], '2027-02-20'), feb = L.calc(b.periods['2027-02-01'], '2027-02-20'), feb0 = L.calc(plain.periods['2027-02-01'], '2027-02-20')
+  assert.equal(h.per, 10.333333333333334); assert.equal(jan.at['2027-01-11'].allow, jan0.at['2027-01-11'].allow, 'today is untouched')
+  assert.ok(jan.at['2027-01-12'].allow < jan0.at['2027-01-12'].allow); near(jan0.left - jan.left, 20 * h.per)
+  { const up = feb.at['2027-02-11'].allow - feb.at['2027-02-10'].allow; assert.ok(up >= 310 && up < 314, 'the day itself gets it') } near(feb.left - feb0.left, 310 - 10 * h.per); near(jan.left + feb.left, jan0.left + feb0.left)
+  b.periods['2027-02-01'].sp = [s('2027-02-11', 310)]; assert.equal(L.calc(b.periods['2027-02-01'], '2027-02-20').at['2027-02-11'].over, false, 'the big day can be spent')
+})
+test('big days: a month without a plan puts nothing aside, and dropping one gives the money back', () => {
+  const b = book(period()); b.days = [L.planDay('Eid', 'eidf', '2027-03-11', 580, '2027-01-11')]; L.syncDays(b)
+  const h = b.days[0], before = L.calc(book(period()).periods['2027-01-01'], '2027-01-20').left
+  assert.equal(L.putAside(b, h, h.d), 200, 'only January saved'); assert.equal(L.putAside(b, h, '2027-01-20'), 80)
+  L.endDay(b, h.id, '2027-01-20', true); near(L.calc(b.periods['2027-01-01'], '2027-01-20').left, before); assert.equal(b.days[0].off, true)
+  const r = book(period()); r.days = [L.planDay('Ramadan', 'ramadan', '2027-02-08', 270, '2027-01-11')]; L.syncDays(r); const t0 = L.calc(r.periods['2027-01-01'], '2027-01-21').at['2027-01-21'].allow; L.endDay(r, r.days[0].id, '2027-01-21', false); assert.ok(L.calc(r.periods['2027-01-01'], '2027-01-21').at['2027-01-21'].allow - t0 >= 90, 'used today, not shared out')
+  b.days = [L.planDay('X', 'own', '2027-02-01', 50, '2027-01-20')]; L.endDay(b, b.days[0].id, '2027-01-20', true); assert.equal(b.days.length, 0); assert.equal(b.periods['2027-01-01'].big, undefined)
+})
+test('worth it: asks about one purchase a day, a week later', () => {
+  const p = period({ sp: [s('2027-01-02', 30, 'fun'), s('2027-01-19', 99, 'fun')] }), b = book(p)
+  assert.equal(L.askWorth(b, '2027-01-08'), null); assert.equal(L.askWorth(b, '2027-01-20')!.s.a, 30); b.asked = '2027-01-20'; assert.equal(L.askWorth(b, '2027-01-20'), null)
+  p.sp = (['y', 'n', 'y', 'n', '-'] as const).map(w => ({ ...s('2027-01-02', 10, 'fun'), w })); assert.deepEqual(L.worth(b), { n: 4, cats: [{ c: 'fun', yes: 2, no: 2 }], lost: 20 })
+})
+test('pulling out a colour keeps closed days closed and brings a goal closer', () => {
+  const p = period({ sp: [s('2027-01-02', 20, 'move'), s('2027-01-03', 200, 'fun')], done: ['2027-01-04'] }), b = book(p); b.goals = [{ id: 'g', n: 'Laptop', target: 1000, c: 'fun', adds: [{ id: 'a', d: '2027-01-01', a: 150 }] }]
+  const r = L.pullOut(b, p, '2027-01-10', 'fun', 1); assert.equal(r.saved, 200); assert.equal(r.tidy, 1); assert.equal(L.calc(r.q, '2027-01-10').at['2027-01-03'].closed, true); assert.ok(r.goal!.sooner > 0); assert.equal(p.sp.length, 2)
+  assert.equal(L.pullOut(b, p, '2027-01-10', 'fun', .5).saved, 100)
+})
+test('the cat warns about the pace, but not after one big purchase', () => {
+  const on = (a: number) => range('2027-01-01', '2027-01-10').map(d => s(d, a)), p = period({ sp: on(45) }), w = L.warning(book(p), p, '2027-01-11')
+  assert.equal(w?.kind, 'out'); assert.equal((w as any).d, '2027-01-21')
+  const q = period({ sp: [...on(20), s('2027-01-08', 250)] }); assert.equal(L.warning(book(q), q, '2027-01-11'), null)
+  const r = period({ sp: ['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22'].map(d => s(d, 75)), done: range('2027-01-01', '2027-01-28') }); assert.equal(L.warning(book(r), r, '2027-01-29')?.kind ?? null, null, 'plenty left')
+  const f = period({ income: 800, sp: ['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22'].map(d => s(d, 60)), done: range('2027-01-01', '2027-01-28') }); f.sp.push(s('2027-01-23', 400)); assert.equal(L.warning(book(f), f, '2027-01-29')?.kind, 'day')
+})
+test('new parts survive a backup', () => {
+  const b = book(period({ gold: ['2027-01-10'], moved: [{ id: 'm', d: '2027-01-10', a: 5 }], sp: [{ ...s('2027-01-02', 9), w: 'n' }] })); b.basket = [L.newWish('Bag', 60, 'other', '2027-01-08')]; b.days = [L.planDay('Eid', 'eidf', '2027-01-20', 90, '2027-01-05')]; L.syncDays(b)
+  const r = L.readBackup(JSON.stringify({ purl: 1, book: b }))!.book; assert.deepEqual(r.basket, b.basket); assert.deepEqual(r.periods, b.periods); assert.equal(r.days!.length, 1)
+})
+test('the next big days', () => { const f = Object.fromEntries(feasts('2026-12-24').map(x => [x.kind, x.d])); assert.equal(f.school, '2027-09-01'); assert.equal(f.ramadan, '2027-02-08'); assert.equal(f.eidf.slice(0, 7), '2027-03'); assert.equal(Object.keys(f).length, 5) })

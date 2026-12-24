@@ -5,13 +5,24 @@ import { PATTERNS, STARTERS, seasonPatterns } from './patterns'
 export const CATS = ['food', 'cafe', 'move', 'home', 'fun', 'other'] as const
 export type Cat = (typeof CATS)[number]
 export const COL: Record<Cat, string> = { food: '#e2452f', cafe: '#94552f', move: '#d98a0c', home: '#25887b', fun: '#3f97d8', other: '#8860c8' }
-export interface Spend { id: string; d: string; a: number; c: Cat; n?: string; by?: string }
+/** `w` is the answer to "was it worth it?": yes, no, or not sure. */
+export interface Spend { id: string; d: string; a: number; c: Cat; n?: string; by?: string; w?: 'y' | 'n' | '-' }
 export interface Bill { id: string; n: string; a: number; due: number }
 export interface Plan { income: number; bills: Bill[]; save: number; already: number }
-export interface Period extends Plan { start: string; end: string; from: string; sp: Spend[]; done: string[]; mend: string[]; paid: string[]; pics: Record<string, string> }
+export interface Period extends Plan { start: string; end: string; from: string; sp: Spend[]; done: string[]; mend: string[]; paid: string[]; pics: Record<string, string>
+  /** Days with a gold thread: something tempting was left in the shop. */
+  gold?: string[]
+  /** Allowance handed to a goal. It comes off the days after, never off the day itself. */
+  moved?: { id: string; d: string; a: number }[]
+  /** Big days touching this month, copied here by syncDays. */
+  big?: BigDay[] }
+/** Something tempting that waits before it is bought. `out` is the day it was let go, `got` the day it was bought. */
+export interface Wish { id: string; n: string; a: number; c: Cat; d: string; ask: string; out?: string; got?: string }
+/** Money put aside from day `s` up to the day before `d`, `per` a day, and given back on `d`. `spread` shares it over the days from then on. */
+export interface BigDay { id: string; n: string; kind: string; s: string; d: string; a: number; per: number; spread?: boolean; off?: boolean }
 export interface Goal { id: string; n: string; target: number; by?: string; c: Cat; adds: { id: string; d: string; a: number }[] }
 export interface Pin { id: string; n: string; a: number; c: Cat }
-export interface Book { cur: string; payday: number; periods: Record<string, Period>; goals: Goal[]; pins: Pin[] }
+export interface Book { cur: string; payday: number; periods: Record<string, Period>; goals: Goal[]; pins: Pin[]; basket?: Wish[]; days?: BigDay[]; asked?: string }
 
 export interface Quest { id: string; kind: 'log' | 'free' | 'tidy' | 'cap' | 'close'; goal: number; cat?: Cat; pay: number }
 export interface Look { base: string; needle: string; fringe: string; bg: string }
@@ -58,7 +69,9 @@ export function setPayday(b: Book, day: number, today: string) {
   b.payday = day
   const p = current(b, today)
   if (p) p.end = addDays(nextOnDay(today, day, true), -1)
+  syncDays(b)
 }
+const kept = (h: BigDay, p: { from: string; end: string }) => Math.max(0, daysBetween(h.s > p.from ? h.s : p.from, h.d <= p.end ? h.d : addDays(p.end, 1)))
 export interface Day { d: string; items: Spend[]; spent: number; allow: number; over: boolean; closed: boolean; waiting: boolean; mended: boolean; tidy: boolean; show: boolean; after: number }
 export interface Calc { days: Day[]; at: Record<string, Day>; N: number; T: number; free: number; left: number; run: number; needles: number; pics: { w: number; id: string }[] }
 /** T is today's index in the month: -1 before it starts, N after it ends. */
@@ -68,18 +81,22 @@ export function calc(p: Period, today: string, extra?: { d: string; a: number; c
   for (const s of p.sp) (by[s.d] ??= []).push(s)
   const F = free(p), done = new Set(p.done), mend = new Set(p.mend), days: Day[] = [], at: Record<string, Day> = {}
   let cum = 0, run = 0, earned = 0
+  const big = (p.big ?? []).map(h => ({ ...h, held: h.per * kept(h, p) })), add = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
+  /** What the plan has for the days from `d` on, and what a big day adds to `d` alone. */
+  const pool = (d: string) => F - big.reduce((s, h) => s + (h.s <= d ? h.held : 0), 0) + add(big.filter(h => h.d >= p.from && (h.spread ? h.d <= d : h.d < d))), gift = (d: string) => add(big.filter(h => h.d === d && !h.spread))
   dates.forEach((d, i) => {
     const items = [...(by[d] ?? [])]
     if (extra?.d === d) items.push({ id: '+', ...extra })
-    const spent = items.reduce((s, x) => s + x.a, 0), allow = Math.max(0, (F - cum) / (N - i)), over = spent > allow + .005
+    const spent = items.reduce((s, x) => s + x.a, 0), allow = Math.max(0, (pool(d) - cum) / (N - i)) + gift(d), over = spent > allow + .005
     const past = i < T, closed = done.has(d) || (past && spent > 0), mended = over && mend.has(d), tidy = closed && !over
-    cum += spent
+    cum += spent + add((p.moved ?? []).filter(m => m.d === d))
     if (past || (i === T && closed)) { run = tidy ? run + 1 : 0; if (tidy && run % 4 === 0) earned++ }
-    days.push(at[d] = { d, items, spent, allow, over, closed, waiting: past && !closed, mended, tidy, show: closed && (!over || mended), after: F - cum })
+    days.push(at[d] = { d, items, spent, allow, over, closed, waiting: past && !closed, mended, tidy, show: closed && (!over || mended), after: pool(d) + gift(d) - cum })
   })
   const pics: Calc['pics'] = []
   for (let w = 0; w * 7 + 6 < N; w++) if (days.slice(w * 7, w * 7 + 7).every(x => x.show)) pics.push({ w, id: p.pics[w] ?? 'star' })
-  return { days, at, N, T, free: F, left: F - cum, run, needles: Math.max(0, earned - days.filter(x => x.mended).length), pics }
+  const now = dates[Math.min(T, N - 1)]
+  return { days, at, N, T, free: F, left: (now ? pool(now) + gift(now) : F) - cum, run, needles: Math.max(0, earned - days.filter(x => x.mended).length), pics }
 }
 export const slotOf = (p: Period, d: string) => { const i = daysBetween(p.from, d), w = Math.floor(i / 7); return { w, pos: i % 7, full: w * 7 + 6 <= daysBetween(p.from, p.end) } }
 
@@ -244,6 +261,82 @@ export function afford(p: Period, today: string, a: number, d: string) {
   return { kind: kind as 'yes' | 'tight' | 'hard' | 'no', before, after, short: Math.max(0, -x.after), rest, months: p.save > 0 ? Math.ceil(a / p.save) : 0 }
 }
 
+// ---------- the waiting basket ----------
+export const WAIT = 2
+export const waitingFor = (b: Book) => (b.basket ?? []).filter(w => !w.out && !w.got)
+export const newWish = (n: string, a: number, c: Cat, today: string): Wish => ({ id: uid(), n: n.trim().slice(0, 40), a, c, d: today, ask: addDays(today, WAIT) })
+/** What was kept this year by letting things go. */
+export function keptBy(b: Book, today: string) { const l = (b.basket ?? []).filter(w => w.out?.slice(0, 4) === today.slice(0, 4)); return { n: l.length, a: round(l.reduce((s, w) => s + w.a, 0)) } }
+export function letGo(b: Book, id: string, today: string) {
+  const w = b.basket?.find(x => x.id === id), p = current(b, today)
+  if (!w || w.out || w.got) return
+  w.out = today
+  if (p && today >= p.from && !p.gold?.includes(today)) (p.gold ??= []).push(today)
+}
+/** The most that can go to a goal without taking today's own allowance. */
+export function spare(p: Period, today: string) { const c = calc(p, today), x = c.at[today]; return x ? Math.max(0, round(x.after - Math.max(0, x.allow - x.spent))) : 0 }
+
+// ---------- was it worth it ----------
+/** One purchase a day, at least a week old, so the first excitement has passed. */
+export function askWorth(b: Book, today: string): { p: Period; s: Spend } | null {
+  if (b.asked === today) return null
+  const l = Object.values(b.periods).flatMap(p => p.sp.filter(s => { const n = daysBetween(s.d, today); return !s.w && n >= 7 && n <= 30 }).map(s => ({ p, s })))
+  const score = (s: Spend) => s.a * (.3 + hash(s.id + today) % 100 / 100)
+  return l.sort((x, y) => score(y.s) - score(x.s))[0] ?? null
+}
+export function worth(b: Book) {
+  const all = Object.values(b.periods).flatMap(p => p.sp), no = all.filter(s => s.w === 'n'), n = all.filter(s => s.w === 'y').length + no.length
+  const cats = CATS.map(c => ({ c, yes: all.filter(s => s.c === c && s.w === 'y').length, no: no.filter(s => s.c === c).length })).filter(x => x.yes + x.no >= 3).sort((x, y) => y.no / (y.yes + y.no) - x.no / (x.yes + x.no))
+  return { n, cats, lost: round(no.reduce((s, x) => s + x.a, 0)) }
+}
+
+// ---------- pulling out a colour ----------
+/** The month as it would have been with a colour cut by `cut` (1 is all of it). Closed days stay closed. */
+export function pullOut(b: Book, p: Period, today: string, c: Cat, cut: number) {
+  const C0 = calc(p, today), sum = (l: Spend[]) => l.filter(s => s.c === c).reduce((s, x) => s + x.a, 0)
+  const q: Period = { ...p, sp: p.sp.flatMap(s => (s.c !== c ? [s] : cut >= 1 ? [] : [{ ...s, a: s.a * (1 - cut) }])), done: [...new Set([...p.done, ...C0.days.filter(x => x.closed).map(x => x.d)])] }
+  const C1 = calc(q, today), good = (l: Day[]) => l.filter(x => x.tidy).length
+  const past = sorted(b).filter(x => x.end < today && x.sp.length).slice(0, 3), seen = Math.max(1, Math.min(C0.N, C0.T + 1))
+  const month = (past.length ? past.reduce((s, x) => s + sum(x.sp), 0) / past.length : sum(p.sp) / seen * C0.N) * cut
+  const g = b.goals.map(g => ({ g, left: g.target - g.adds.reduce((s, x) => s + x.a, 0), rate: g.adds.filter(x => daysBetween(x.d, today) <= 92).reduce((s, x) => s + x.a, 0) / 3 })).find(x => x.left > .005 && x.rate > 0)
+  return { q, saved: round(sum(p.sp) * cut), tidy: good(C1.days) - good(C0.days), pics: C1.pics.length - C0.pics.length, year: round(month * 12), goal: g && month > 0 ? { n: g.g.n, sooner: Math.ceil(g.left / g.rate) - Math.ceil(g.left / (g.rate + month)) } : null }
+}
+
+// ---------- big days ahead ----------
+/** Tells every month about the big days it saves for. What comes back is what those months really put aside. */
+export function syncDays(b: Book) {
+  for (const p of Object.values(b.periods)) {
+    const l = (b.days ?? []).filter(h => h.s <= p.end && h.d >= p.from)
+    if (l.length) p.big = l.map(h => ({ ...h, a: putAside(b, h, h.d) })); else delete p.big
+  }
+}
+/** What a month has to put aside for big days that come after it. */
+export const heldFor = (b: Book, p: { from: string; end: string }) => round((b.days ?? []).filter(h => h.s <= p.end && h.d > p.end).reduce((s, h) => s + h.per * kept(h, p), 0))
+/** What has been put aside for a big day before day `d`. */
+export const putAside = (b: Book, h: BigDay, d: string) => round(Math.min(h.a, h.per * Object.values(b.periods).reduce((s, p) => s + kept(d < h.d ? { ...h, d } : h, p), 0)))
+/** Saving starts tomorrow, so today's row never changes under someone's hands. */
+export function planDay(n: string, kind: string, d: string, a: number, today: string): BigDay { const s = addDays(today, 1); return { id: uid(), n: n.trim().slice(0, 40), kind, s, d, a, per: a / Math.max(1, daysBetween(s, d)), ...(kind === 'ramadan' ? { spread: true } : {}) } }
+/** Gives back early what was put aside: for today, or shared over the days left when the plan is dropped. */
+export function endDay(b: Book, id: string, today: string, drop: boolean) {
+  const h = b.days?.find(x => x.id === id); if (!h || h.d <= today) return
+  if (today < h.s) b.days = b.days!.filter(x => x.id !== id)
+  else { h.a = putAside(b, h, today); h.d = today; if (drop) { h.off = true; h.spread = true } else delete h.spread }
+  syncDays(b)
+}
+
+// ---------- the cat's warning ----------
+export type Warning = { kind: 'out'; d: string; pace: number } | { kind: 'day'; usual: number; allow: number }
+/** Looks ahead from recent days. The most expensive one is left out, so a single big purchase never sets it off. */
+export function warning(b: Book, p: Period, today: string): Warning | null {
+  const c = calc(p, today), x = c.at[today]; if (!x) return null
+  const all = Object.values(b.periods).flatMap(q => (q === p ? c : calc(q, today)).days).filter(z => z.d < today && z.closed), mean = (l: number[]) => { const s = [...l].sort((x, y) => x - y).slice(0, -1); return s.reduce((a, y) => a + y, 0) / s.length }
+  const week = all.filter(z => daysBetween(z.d, today) <= 7).map(z => z.spent), rest = daysBetween(today, p.end)
+  if (week.length >= 5 && c.left > 0 && rest >= 2) { const pace = mean(week), n = Math.floor(c.left / pace); if (pace > 0 && n < rest) return { kind: 'out', d: addDays(today, n), pace: round(pace) } }
+  const recent = all.filter(z => daysBetween(z.d, today) <= 63), same = recent.filter(z => daysBetween(z.d, today) % 7 === 0).map(z => z.spent)
+  if (!x.closed && !x.spent && same.length >= 4) { const usual = mean(same); if (usual > x.allow * 1.05 && usual > mean(recent.map(z => z.spent)) * 1.3) return { kind: 'day', usual: round(usual), allow: x.allow } }
+  return null
+}
+
 // ---------- monthly story ----------
 export function story(p: Period, today: string) {
   const c = calc(p, today), seen = c.days.filter(x => x.d <= today), wk: Record<string, number> = {}
@@ -275,12 +368,16 @@ export function readBackup(text: string): { book: Book; profile?: Partial<Profil
       b.periods[p.start] = {
         start: p.start, end: p.end, from: p.from, income: num(p.income), save: num(p.save), already: num(p.already),
         bills: arr(p.bills).map(x => ({ id: str(x.id) || uid(), n: str(x.n, 40), a: num(x.a), due: Math.min(28, Math.max(1, +x.due || 1)) })),
-        sp: arr(p.sp).filter(s => DATE.test(s?.d) && num(s.a)).map(s => ({ id: str(s.id) || uid(), d: s.d, a: num(s.a), c: cat(s.c), n: str(s.n, 40), ...(s.by ? { by: str(s.by) } : {}) })),
+        sp: arr(p.sp).filter(s => DATE.test(s?.d) && num(s.a)).map(s => ({ id: str(s.id) || uid(), d: s.d, a: num(s.a), c: cat(s.c), n: str(s.n, 40), ...(s.by ? { by: str(s.by) } : {}), ...(['y', 'n', '-'].includes(s.w) ? { w: s.w } : {}) })),
         done: arr(p.done).filter(d => DATE.test(d)), mend: arr(p.mend).filter(d => DATE.test(d)), paid: arr(p.paid).map(x => str(x)),
         pics: Object.fromEntries(Object.entries(p.pics ?? {}).filter(([k, v]) => /^\d$/.test(k) && PATTERNS.some(x => x.id === v))) as Record<string, string>,
+        ...(arr(p.gold).length ? { gold: arr(p.gold).filter(d => DATE.test(d)) } : {}), ...(arr(p.moved).length ? { moved: arr(p.moved).filter(x => DATE.test(x?.d) && num(x.a)).map(x => ({ id: str(x.id) || uid(), d: x.d, a: num(x.a) })) } : {}),
       }
     }
     b.goals = arr(j.book.goals).filter(g => num(g?.target)).map(g => ({ id: str(g.id) || uid(), n: str(g.n, 40), target: num(g.target), c: cat(g.c), ...(DATE.test(g.by) ? { by: g.by } : {}), adds: arr(g.adds).filter(a => DATE.test(a?.d) && Number.isFinite(+a.a)).map(a => ({ id: str(a.id) || uid(), d: a.d, a: round(+a.a) })) }))
+    b.basket = arr(j.book.basket).filter(w => DATE.test(w?.d) && DATE.test(w.ask) && num(w.a)).map(w => ({ id: str(w.id) || uid(), n: str(w.n, 40), a: num(w.a), c: cat(w.c), d: w.d, ask: w.ask, ...(DATE.test(w.out) ? { out: w.out } : {}), ...(DATE.test(w.got) ? { got: w.got } : {}) }))
+    b.days = arr(j.book.days).filter(h => DATE.test(h?.s) && DATE.test(h.d) && num(h.per)).map(h => ({ id: str(h.id) || uid(), n: str(h.n, 40), kind: str(h.kind, 10), s: h.s, d: h.d, a: num(h.a), per: +h.per, ...(h.spread ? { spread: true } : {}), ...(h.off ? { off: true } : {}) }))
+    syncDays(b)
     b.pins = arr(j.book.pins).filter(x => num(x?.a)).map(x => ({ id: str(x.id) || uid(), n: str(x.n, 40), a: num(x.a), c: cat(x.c) }))
     return { book: b }
   }
