@@ -106,16 +106,25 @@ const Stat = ({ n, l, id }: { n: string | number; l: string; id?: string }) => <
 
 // ---------- say it, type it, scan it ----------
 function SayIt({ onRead }: { onRead: (e: { a: number; c: Cat; n: string } | null, done: boolean) => void }) {
-  const [text, setText] = useState(''), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), file = useRef<HTMLInputElement>(null), pr = profile()
+  const [text, setText] = useState(''), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), file = useRef<HTMLInputElement>(null), rec = useRef<any>(null), pr = profile()
+  // Starting over drops what the last sentence filled in, but not an amount typed by hand.
+  const clear = () => { if (text) { setText(''); onRead(null, false) } }
   const mic = () => {
     const Rec = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition
     if (!Rec) return toast(t('noMic'))
-    const r = new Rec(); r.lang = { en: 'en-US', fr: 'fr-FR', ar: 'ar-TN' }[pr.lang] ?? 'en-US'; r.interimResults = false
-    r.onresult = (e: any) => { const v = e.results[0][0].transcript; setText(v); onRead(parseEntry(v), true) }; r.onerror = (e: any) => { setBusy(''); if (e.error !== 'aborted' && e.error !== 'no-speech') toast(t('noMic')) }; r.onend = () => setBusy('')
-    setBusy('mic'); try { r.start() } catch { setBusy('') }
+    const r = new Rec(); let said = ''; rec.current = r
+    r.lang = { en: 'en-US', fr: 'fr-FR', ar: 'ar-TN' }[pr.lang] ?? 'en-US'; r.interimResults = true
+    r.onresult = (e: any) => { if (rec.current !== r) return; said = [...e.results].map((x: any) => x[0].transcript).join(' ').trim(); setText(said); onRead(said ? parseEntry(said) : null, false) }
+    r.onerror = (e: any) => { if (rec.current === r && e.error !== 'aborted' && e.error !== 'no-speech') toast(t('noMic')) }
+    // However it ends, by itself or with the stop button, what was heard so far is kept.
+    r.onend = () => { if (rec.current !== r) return; rec.current = null; setBusy(''); if (said) onRead(parseEntry(said), true) }
+    clear(); setBusy('mic'); try { r.start() } catch { rec.current = null; setBusy('') }
   }
+  /** Some browsers are slow to say they have stopped, so the button lets go after a moment whatever they do. */
+  const stop = () => { const r = rec.current; if (!r) return; r.stop(); setTimeout(() => { if (rec.current === r) { r.onend(); r.abort() } }, 1500) }
+  useEffect(() => () => { const r = rec.current; rec.current = null; r?.abort() }, [])
   const scan = async (f: File) => {
-    setBusy('ocr'); setText('')
+    setBusy('ocr'); clear()
     try {
       const { createWorker } = await import('tesseract.js'), o = location.origin
       const w = await createWorker(['eng', 'fra'], 1, { workerPath: o + '/ocr/worker/worker.min.js', corePath: o + '/ocr/core', langPath: o + '/ocr/lang', workerBlobURL: false })
@@ -126,7 +135,7 @@ function SayIt({ onRead }: { onRead: (e: { a: number; c: Cat; n: string } | null
   return <form className="sayit" onSubmit={e => { e.preventDefault(); if (text.trim()) onRead(parseEntry(text), true) }}>
     <label htmlFor="sayit" aria-live="polite">{busy === 'mic' ? t('listening') : busy === 'ocr' ? t('scanning') : t('sayIt')}</label>
     <div><input id="sayit" value={text} placeholder={t('sayPh')} autoComplete="off" enterKeyHint="next" onChange={e => { setText(e.target.value); onRead(e.target.value.trim() ? parseEntry(e.target.value) : null, false) }} />
-      <button type="button" id="mic" className={busy === 'mic' ? 'on' : ''} aria-label={t('speak')} title={t('speak')} onClick={mic} disabled={!!busy}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3M9 21h6" /></svg></button>
+      <button type="button" id="mic" className={busy === 'mic' ? 'stop' : ''} aria-label={t(busy === 'mic' ? 'stopMic' : 'speak')} title={t(busy === 'mic' ? 'stopMic' : 'speak')} onClick={busy === 'mic' ? stop : mic} disabled={busy === 'ocr'}><svg viewBox="0 0 24 24" aria-hidden="true">{busy === 'mic' ? <rect x="5" y="5" width="14" height="14" rx="3" /> : <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3M9 21h6" /></>}</svg></button>
       <button type="button" id="scan" className={busy === 'ocr' ? 'on' : ''} aria-label={t('scan')} title={t('scan')} onClick={() => file.current?.click()} disabled={!!busy}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 8V5.500a2 2 0 012-2H8M16 3.500h2.500a2 2 0 012 2V8M20.500 16v2.500a2 2 0 01-2 2H16M8 20.500H5.500a2 2 0 01-2-2V16M8 9h8M8 12h8M8 15h5" /></svg></button></div>
     <input ref={file} id="receipt" type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void scan(f) }} />
   </form>
