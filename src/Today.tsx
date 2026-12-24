@@ -1,7 +1,7 @@
 import { onRoute, visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { addDays, daysBetween, isDate, monday } from '../shared/dates'
-import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, guessCat, level, makeQuests, num, openSkein, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Book, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
+import { CATS, COL, afford, calc, collectQuest, current, deck, dueSoon, billDate, guessCat, level, makeQuests, num, openSkein, paceOf, parseEntry, parseReceipt, questState, repeats, skeinPrize, slotOf, sorted, stitches, story, streak, uid, type Book, type Cat, type Period, type Pin, type Quest, type Spend } from '../shared/logic'
 import { seasonPatterns } from '../shared/patterns'
 import { cells, baseColor, paintRow, paintScarf, type Anim, type Geo } from './knit'
 import { act, app, book, bookId, changeBook, changeProfile, me, profile, set, toast, useApp } from './store'
@@ -10,12 +10,12 @@ import { CatArt } from './cat'
 import { meow } from './meow'
 import { Ball, Knit, Modal, PatternArt } from './ui'
 import { PlanForm } from './Plan'
-import { Basket, BigDays, CatSays, PullOut, Worth, letWait } from './Extras'
+import { Basket, BigDays, CatSays, PullOut, Worth, letWait, outOnCard } from './Extras'
 
 const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d'); return isDate(d) ? d : null }
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
-  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null), [entry, setEntry] = useState(0), [pull, setPull] = useState(false)
+  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [editId, setEdit] = useState<string | null>(null), [hint, setHint] = useState<Cat | null>(null), [entry, setEntry] = useState(0), [pull, setPull] = useState(false), [, hush] = useState(0)
   const [plan, setPlan] = useState(false), [pics, setPics] = useState(false), [anim, setAnim] = useState<Anim | null>(null)
   const input = useRef<HTMLInputElement>(null), geo = useRef<Geo | null>(null), raf = useRef(0)
   // The day being looked at is part of the address, so back, forward, reload and links all work. No day means today.
@@ -61,6 +61,8 @@ export function Today() {
   const say = G ? (() => { const y = G.at[day], l = y.allow - y.spent, nx = rest ? Math.max(0, y.after / rest) : 0; return l >= -.005 ? t('sayLeaves', { a: m(Math.max(0, l)) }) : t('sayOver', { a: m(-l), b: m(nx) }) })()
     : x.mended ? t('sayMended') : x.over ? t('sayWasOver', { a: m(-left), b: m(rest ? Math.max(0, x.after / rest) : 0) }) : x.closed ? (rest ? t('sayDone', { a: m(Math.max(0, x.after / rest)) }) : t('sayEnd', { a: m(C.left) })) : x.spent ? t('saySpent', { a: m(x.spent), b: m(x.allow) }) : t('sayFresh')
   const warn = G ? G.at[day].over : x.over && !x.mended
+  const pace = isToday && p === cur && !G && !warn ? paceOf(b, p, s.today) : null
+  const paceLine = !pace ? '' : pace.kind === 'ok' ? t('paceOk', { e: dShort(p.end) }) : pace.kind === 'learn' ? t('paceLearn') : outOnCard(b, p, s.today) ? '' : t('paceOut', { d: dShort(pace.d) })
   const caption = !slot.full ? t('border') : t('knitting', { p: t('p_' + (picId ?? 'star')), n: slot.pos + 1 })
   const canSwap = p === cur && slot.full && !C.days.slice(slot.w * 7, slot.w * 7 + 7).some(d => d.closed)
   const quick: (Pin & { pinned?: boolean })[] = [...b.pins.map(q => ({ ...q, pinned: true })), ...repeats(b, s.today)]
@@ -71,9 +73,9 @@ export function Today() {
         <div className="row days"><button className="icon" aria-label={t('prevDay')} disabled={day <= p.from && !before} onClick={() => go(day > p.from ? addDays(day, -1) : before!.end)}>‹</button><strong id="dname">{isToday ? t('today') + ', ' : ''}{dLong(day)}</strong><button className="icon" aria-label={t('nextDay')} disabled={day >= edge && !after} onClick={() => go(day < edge ? addDays(day, 1) : after!.from)}>›</button></div>
         <p>{left < -.005 ? t('overBy') : isToday ? (x.closed ? t('leftToday') : t('canSpend')) : t('leftThat')}</p>
         <p id="can" className={'num' + (left < -.005 && !x.mended ? ' hot' : '')} dir="ltr">{n2(Math.abs(left))}<small>{b.cur}</small></p>
-        <p id="say" className={warn ? 'hot' : ''} aria-live="polite">{say}</p>
+        <p id="say" className={warn ? 'hot' : ''} aria-live="polite">{say}{paceLine && <span id="pace" className={pace?.kind === 'out' ? 'hot' : ''}>{paceLine}</span>}</p>
         <Knit className="strip" deps={[p, day, s.today, ghost?.join(), anim?.t, pr.look.base]} draw={(cv, w) => paintRow(cv, w, p, x, pr.look, ghost, anim)} />
-        {isToday && p === cur && <CatSays key={bookId()} p={p} change={change} />}
+        {isToday && p === cur && <CatSays key={bookId()} p={p} change={change} onHush={() => hush(n => n + 1)} />}
         {quick.length > 0 ? <div className="quick" aria-label={t('quick')}>{quick.map(q => <span key={q.id} className="chip"><button onClick={() => log(q.c, q.a, q.n)}><i style={{ background: COL[q.c] }} />{q.n || t(q.c)} <b>{n2(q.a)}</b></button><button className="pin" title={t(q.pinned ? 'unpin' : 'pin')} aria-label={`${t(q.pinned ? 'unpin' : 'pin')} ${q.n || t(q.c)}`} aria-pressed={!!q.pinned} onClick={() => changeBook(d => { if (q.pinned) d.pins = d.pins.filter(z => z.id !== q.id); else if (!d.pins.some(z => z.id === q.id)) d.pins.push({ id: q.id, n: q.n, a: q.a, c: q.c }) })}><Pinned on={!!q.pinned} /></button></span>)}</div> : <p className="soft small">{t('quickHint')}</p>}
         <div className="log"><label>{t('amount')}<input id="amt" ref={input} inputMode="decimal" autoComplete="off" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} /></label><label>{t('note')}<input id="note" maxLength={40} autoComplete="off" value={note} onChange={e => setNote(e.target.value)} /></label></div>
         <p className="soft">{hint && a ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('pickWool')}</p>

@@ -61,6 +61,10 @@ The dashboard shows counts and dates, never what anyone spends. A downloaded bac
 | `src/i18n.ts` | All text in English, French and Arabic |
 | `src/*.tsx` | One file per screen |
 
+## See a full year
+
+`npm run demo` makes a demo account with a year of made-up spending and opens it on http://localhost:3099. The login is at the top of `test/demo.ts`. It has its own database in `data/demo/`, made fresh on every run.
+
 ## Bring your data from the first Purl
 
 Open the old Purl, open the browser console, run `copy(localStorage.purl)`, then paste it in Settings, under Backup.

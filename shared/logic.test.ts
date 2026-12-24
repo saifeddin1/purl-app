@@ -150,6 +150,8 @@ test('pulling out a colour keeps closed days closed and brings a goal closer', (
 test('the cat warns about the pace, but not after one big purchase', () => {
   const on = (a: number) => range('2027-01-01', '2027-01-10').map(d => s(d, a)), p = period({ sp: on(45) }), w = L.warning(book(p), p, '2027-01-11')
   assert.equal(w?.kind, 'out'); assert.equal((w as any).d, '2027-01-21')
+  assert.equal(L.paceOf(book(p), p, '2027-01-11')?.kind, 'out'); assert.equal(L.paceOf(book(p), p, '2027-01-04')?.kind, 'learn', 'too few days yet')
+  { const e = book(period({ sp: [s('2027-01-02', 9)] })); assert.equal(L.paceOf(book(period({ sp: on(5) })), period({ sp: on(5) }), '2027-01-11')?.kind, 'ok'); assert.equal(L.firstAsk(book(period()), '2027-01-03'), null); assert.equal(L.firstAsk(e, '2027-01-03'), '2027-01-09'); assert.equal(L.firstAsk(e, '2027-01-12'), '2027-01-12'); e.asked = '2027-01-12'; assert.equal(L.firstAsk(e, '2027-01-12'), '2027-01-13') }
   const q = period({ sp: [...on(20), s('2027-01-08', 250)] }); assert.equal(L.warning(book(q), q, '2027-01-11'), null)
   const r = period({ sp: ['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22'].map(d => s(d, 75)), done: range('2027-01-01', '2027-01-28') }); assert.equal(L.warning(book(r), r, '2027-01-29')?.kind ?? null, null, 'plenty left')
   const f = period({ income: 800, sp: ['2027-01-01', '2027-01-08', '2027-01-15', '2027-01-22'].map(d => s(d, 60)), done: range('2027-01-01', '2027-01-28') }); f.sp.push(s('2027-01-23', 400)); assert.equal(L.warning(book(f), f, '2027-01-29')?.kind, 'day')

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays } from '../shared/dates'
 import { feasts } from '../shared/patterns'
-import { COL, WAIT, askWorth, calc, endDay, guessCat, keptBy, letGo, newWish, num, planDay, pullOut, putAside, round, spare, story, syncDays, uid, waitingFor, warning, worth, type BigDay, type Book, type Cat, type Period, type Spend, type Wish } from '../shared/logic'
+import { COL, WAIT, askWorth, calc, endDay, guessCat, firstAsk, keptBy, letGo, newWish, num, planDay, pullOut, putAside, round, spare, story, syncDays, uid, waitingFor, warning, worth, type BigDay, type Book, type Cat, type Period, type Spend, type Wish } from '../shared/logic'
 import { paintScarf } from './knit'
 import { act, app, book, changeBook, profile, set, toast, useApp } from './store'
 import { dDay, dShort, money, t } from './i18n'
@@ -16,9 +16,11 @@ const wishName = (w: { n: string; c: Cat }) => w.n || t(w.c)
 // ---------- what the cat has to say: one thing at a time ----------
 const HUSH = 'purl-hush'
 const hushed = (k: string) => { try { return localStorage.getItem(HUSH + k) === app().today } catch { return false } }
-export function CatSays({ p, change }: { p: Period; change: Change }) {
-  const s = useApp(), b = book(), pr = profile(), m = (n: number) => money(n, b.cur), [won, setWon] = useState<Wish | null>(null), [, redraw] = useState(0)
-  const hush = (k: string) => { try { localStorage.setItem(HUSH + k, s.today) } catch { /* private mode */ } redraw(n => n + 1) }
+/** The cat's card already says when the money runs out, so the line above it stays quiet. */
+export const outOnCard = (b: Book, p: Period, today: string) => !hushed('out') && !waitingFor(b).some(x => x.ask <= today) && (hushed('big') || !p.big?.some(h => h.d === today && !h.off && h.a > 0))
+export function CatSays({ p, change, onHush }: { p: Period; change: Change; onHush: () => void }) {
+  const s = useApp(), b = book(), pr = profile(), m = (n: number) => money(n, b.cur), [won, setWon] = useState<Wish | null>(null)
+  const hush = (k: string) => { try { localStorage.setItem(HUSH + k, s.today) } catch { /* private mode */ } onHush() }
   const ok = (k: string) => <button className="line" onClick={() => hush(k)}>{t('ok')}</button>
   const card = (text: string, buttons: React.ReactNode) => <div className="says" id="says"><span className="face"><CatArt mood="idle" scarf={null} /></span><div><p><b>{pr.cat || t('theCat')}</b> {text}</p><div className="row">{buttons}</div></div></div>
 
@@ -46,32 +48,33 @@ export function CatSays({ p, change }: { p: Period; change: Change }) {
   if (warn?.kind === 'day' && !hushed('day')) return card(t('warnDay', { d: dDay(s.today), u: m(warn.usual), a: m(warn.allow) }), ok('day'))
   return null
 }
-function WishButtons({ w, change, onKept, later }: { w: Wish; change: Change; onKept?: (w: Wish | null) => void; later?: boolean }) {
+function WishButtons({ w, change, onKept, later, quiet }: { w: Wish; change: Change; quiet?: boolean; onKept?: (w: Wish | null) => void; later?: boolean }) {
   const s = useApp(), b = book(), m = (n: number) => money(n, b.cur), at = (d: Book) => d.basket?.find(x => x.id === w.id)
-  return <><button className="pri" onClick={() => {
+  return <><button className={quiet ? 'text' : 'pri'} onClick={() => {
     const had = book().basket?.some(x => x.out === s.today); change((_, d) => letGo(d, w.id, s.today), t('tLetGo', { a: m(w.a) }), (q, d) => { const x = at(d); if (x) delete x.out; if (!had) q.gold = q.gold?.filter(z => z !== s.today); onKept?.(null) })
     set({ feel: 'happy' }); meow('happy'); onKept?.(w)
   }}>{t('letGo')}</button>
-    <button className="line" onClick={() => { const id = uid(); change((q, d) => { const x = at(d); if (x) x.got = s.today; q.sp.push({ id, d: s.today, a: w.a, c: w.c, n: w.n, by: s.user!.id }) }, t('tLogged', { a: m(w.a) }), (q, d) => { const x = at(d); if (x) delete x.got; q.sp = q.sp.filter(i => i.id !== id) }, true) }}>{t('boughtIt')}</button>
+    <button className={quiet ? 'text' : 'line'} onClick={() => { const id = uid(); change((q, d) => { const x = at(d); if (x) x.got = s.today; q.sp.push({ id, d: s.today, a: w.a, c: w.c, n: w.n, by: s.user!.id }) }, t('tLogged', { a: m(w.a) }), (q, d) => { const x = at(d); if (x) delete x.got; q.sp = q.sp.filter(i => i.id !== id) }, true) }}>{t('boughtIt')}</button>
     {later && <button className="text" onClick={() => changeBook(d => { const x = at(d); if (x) x.ask = addDays(s.today, WAIT) })}>{t('askLater')}</button>}</>
 }
 
 // ---------- the waiting basket ----------
 export const letWait = (n: string, a: number, c: Cat) => { const w = newWish(n, a, c, app().today); changeBook(d => { (d.basket ??= []).push(w) }); toast(t('tWaits', { d: dShort(w.ask) }), () => changeBook(d => { d.basket = d.basket?.filter(x => x.id !== w.id) })) }
 export function Basket({ change }: { change: Change }) {
-  const s = useApp(), b = book(), [n, setN] = useState(''), [v, setV] = useState(''), a = num(v), l = waitingFor(b), kept = keptBy(b, s.today)
+  const s = useApp(), b = book(), [add, setAdd] = useState(false), [n, setN] = useState(''), [v, setV] = useState(''), a = num(v), l = waitingFor(b), kept = keptBy(b, s.today)
   return <section id="basket"><h2>{t('basket')}</h2>
     {kept.n > 0 && <p className="kept"><span className="num mid">{money(kept.a, b.cur)}</span>{t('keptYear', { n: kept.n })}</p>}
-    <p className="dimt">{t('basketHint')}</p>
-    {l.map(w => <div className="wish" key={w.id}><span className="wool"><Ball c={COL[w.c]} /></span><span>{wishName(w)}<small>{w.ask <= s.today ? t('askNow') : t('askOn', { d: dShort(w.ask) })}</small></span><b>{money(w.a, b.cur)}</b><div className="row"><WishButtons w={w} change={change} /></div></div>)}
-    <form className="log" onSubmit={e => { e.preventDefault(); if (!a || !n.trim()) return; letWait(n, a, guessCat(n)); setN(''); setV('') }}>
-      <label>{t('tempting')}<input id="wishn" maxLength={40} autoComplete="off" value={n} onChange={e => setN(e.target.value)} /></label><label>{t('price')}<input id="wisha" inputMode="decimal" placeholder="0" value={v} onChange={e => setV(e.target.value)} /></label>
-      <button className="line" disabled={!a || !n.trim()}>{t('letWait')}</button></form></section>
+    {!l.length && <p className="dimt">{t('basketHint')}</p>}
+    {l.map(w => <div className="wish" key={w.id}><span className="wool"><Ball c={COL[w.c]} /></span><span>{wishName(w)}<small>{w.ask <= s.today ? t('askNow') : t('askOn', { d: dShort(w.ask) })}</small></span><b>{money(w.a, b.cur)}</b><div className="row"><WishButtons w={w} change={change} quiet={w.ask > s.today} /></div></div>)}
+    {!add ? <button className="line" id="addwish" onClick={() => setAdd(true)}>{t('addWish')}</button> : <form className="log" onSubmit={e => { e.preventDefault(); if (!a || !n.trim()) return; setAdd(false); letWait(n, a, guessCat(n)); setN(''); setV('') }}>
+      <label>{t('tempting')}<input id="wishn" autoFocus maxLength={40} autoComplete="off" value={n} onChange={e => setN(e.target.value)} /></label><label>{t('price')}<input id="wisha" inputMode="decimal" placeholder="0" value={v} onChange={e => setV(e.target.value)} /></label>
+      <button className="line" disabled={!a || !n.trim()}>{t('letWait')}</button></form>}</section>
 }
 
 // ---------- was it worth it ----------
 export function Worth() {
-  const b = book(), w = worth(b), top = w.cats[0]; if (!w.n) return null
+  const s = useApp(), b = book(), w = worth(b), top = w.cats[0]
+  if (!w.n) { const d = firstAsk(b, s.today); return <section id="worth"><h2>{t('worthTitle')}</h2><p className="dimt">{!d ? t('worthNone') : d > s.today ? t('worthFirst', { d: dShort(d) }) : t('worthNow')}</p></section> }
   return <section id="worth"><h2>{t('worthTitle')}</h2>
     {!top ? <p>{t('worthSoon')}</p> : <><p className="big">{top.no / (top.yes + top.no) >= .25 ? t('worthTop', { n: top.no, m: top.yes + top.no, c: t(top.c) }) : t('worthGood')}</p><p className="dimt">{t('worthKey')}</p>
       {w.cats.map(x => <div className="bar" key={x.c}><span>{t(x.c)}</span><span><i style={{ width: x.yes / (x.yes + x.no) * 100 + '%', background: COL[x.c] }} /></span><b>{t('worthOf', { n: x.yes, m: x.yes + x.no })}</b></div>)}

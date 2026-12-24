@@ -12,6 +12,7 @@
     "start": "NODE_ENV=production tsx --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/index.ts",
     "test": "tsx --test shared/*.test.ts",
     "test:server": "python3 test/admin.py && python3 test/friends.py",
+    "demo": "tsx --disable-warning=ExperimentalWarning test/demo.ts && vite build --logLevel warn && echo \"Open http://localhost:3099\" && NODE_ENV=production PORT=3099 DB_FILE=data/demo/demo.db tsx --disable-warning=ExperimentalWarning server/index.ts",
     "reset-password": "tsx --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/reset-password.ts"
   },
   "dependencies": {

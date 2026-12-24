@@ -284,6 +284,11 @@ export function askWorth(b: Book, today: string): { p: Period; s: Spend } | null
   const score = (s: Spend) => s.a * (.3 + hash(s.id + today) % 100 / 100)
   return l.sort((x, y) => score(y.s) - score(x.s))[0] ?? null
 }
+/** The day the cat can first ask, or null when there is no purchase to ask about. */
+export function firstAsk(b: Book, today: string): string | null {
+  const l = Object.values(b.periods).flatMap(p => p.sp).filter(s => !s.w && daysBetween(s.d, today) <= 30).map(s => addDays(s.d, 7)).sort()
+  return l.length ? (l[0] > today ? l[0] : b.asked === today ? addDays(today, 1) : today) : null
+}
 export function worth(b: Book) {
   const all = Object.values(b.periods).flatMap(p => p.sp), no = all.filter(s => s.w === 'n'), n = all.filter(s => s.w === 'y').length + no.length
   const cats = CATS.map(c => ({ c, yes: all.filter(s => s.c === c && s.w === 'y').length, no: no.filter(s => s.c === c).length })).filter(x => x.yes + x.no >= 3).sort((x, y) => y.no / (y.yes + y.no) - x.no / (x.yes + x.no))
@@ -326,12 +331,19 @@ export function endDay(b: Book, id: string, today: string, drop: boolean) {
 
 // ---------- the cat's warning ----------
 export type Warning = { kind: 'out'; d: string; pace: number } | { kind: 'day'; usual: number; allow: number }
+const mean = (l: number[]) => { const s = [...l].sort((x, y) => x - y).slice(0, -1); return s.reduce((a, y) => a + y, 0) / s.length }
+const closedDays = (b: Book, p: Period, c: ReturnType<typeof calc>, today: string) => Object.values(b.periods).flatMap(q => (q === p ? c : calc(q, today)).days).filter(z => z.d < today && z.closed)
+export type Pace = { kind: 'learn' } | { kind: 'ok' } | { kind: 'out'; d: string; pace: number }
+/** Where the past week's spending leads. Null when there is nothing left to spread, or the month is about to end. */
+export function paceOf(b: Book, p: Period, today: string): Pace | null {
+  const c = calc(p, today), rest = daysBetween(today, p.end); if (!c.at[today] || c.left <= 0 || rest < 2) return null
+  const week = closedDays(b, p, c, today).filter(z => daysBetween(z.d, today) <= 7).map(z => z.spent); if (week.length < 5) return { kind: 'learn' }
+  const pace = mean(week), n = Math.floor(c.left / pace); return pace > 0 && n < rest ? { kind: 'out', d: addDays(today, n), pace: round(pace) } : { kind: 'ok' }
+}
 /** Looks ahead from recent days. The most expensive one is left out, so a single big purchase never sets it off. */
 export function warning(b: Book, p: Period, today: string): Warning | null {
   const c = calc(p, today), x = c.at[today]; if (!x) return null
-  const all = Object.values(b.periods).flatMap(q => (q === p ? c : calc(q, today)).days).filter(z => z.d < today && z.closed), mean = (l: number[]) => { const s = [...l].sort((x, y) => x - y).slice(0, -1); return s.reduce((a, y) => a + y, 0) / s.length }
-  const week = all.filter(z => daysBetween(z.d, today) <= 7).map(z => z.spent), rest = daysBetween(today, p.end)
-  if (week.length >= 5 && c.left > 0 && rest >= 2) { const pace = mean(week), n = Math.floor(c.left / pace); if (pace > 0 && n < rest) return { kind: 'out', d: addDays(today, n), pace: round(pace) } }
+  const all = closedDays(b, p, c, today), pace = paceOf(b, p, today); if (pace?.kind === 'out') return pace
   const recent = all.filter(z => daysBetween(z.d, today) <= 63), same = recent.filter(z => daysBetween(z.d, today) % 7 === 0).map(z => z.spent)
   if (!x.closed && !x.spent && same.length >= 4) { const usual = mean(same); if (usual > x.allow * 1.05 && usual > mean(recent.map(z => z.spent)) * 1.3) return { kind: 'day', usual: round(usual), allow: x.allow } }
   return null
