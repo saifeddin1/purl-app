@@ -62,7 +62,7 @@ function Welcome({ gift, invited, old, page }: { gift: string; invited: boolean;
       <form className="form" noValidate onSubmit={async e => { e.preventDefault(); setErr(''); setBusy(true); try { enter(await api('POST', isNew ? '/register' : '/login', { name, email, password: pw, lang: lang(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone })) } catch (x) { setErr(errText(x)); setBusy(false) } }}>
         {isNew && <label>{t('name')}<input id="name" autoComplete="given-name" maxLength={40} value={name} onChange={e => setName(e.target.value)} /></label>}
         <label>{t('email')}<input id="email" type="email" dir="ltr" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
-        <label>{t('password')}<input id="pw" type="password" dir="ltr" autoComplete={isNew ? 'new-password' : 'current-password'} value={pw} onChange={e => setPw(e.target.value)} />{isNew && <small>{t('pwHint')}</small>}</label>
+        <label>{t('password')}<input id="pw" type="password" dir="ltr" autoComplete={isNew ? 'new-password' : 'current-password'} value={pw} placeholder={isNew ? t('pwHint') : undefined} onChange={e => setPw(e.target.value)} /></label>
         {err && <p className="hot" role="alert" id="err">{err}</p>}
         <div className="row"><button className="pri" id="enter" disabled={busy}>{t(isNew ? 'signup' : 'login')}</button><button type="button" className="text" id="flip" onClick={() => { setErr(''); if (['login', 'signup'].includes(page)) visit(isNew ? '/login' : '/signup'); else setNew(!isNew) }}>{t(isNew ? 'haveAccount' : 'noAccount')}</button></div></form></div>
     <div><p className="soft cap">{t('sampleScarf')}</p><Knit className="scarf" label={t('sampleScarf')} deps={[s.today, lang()]} draw={(cv, w) => { paintScarf(cv, p, calc(p, s.today), { look: { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' }, width: Math.min(w, 470) }) }} /></div>
@@ -72,5 +72,5 @@ function JoinPage({ code }: { code: string }) { const [err, setErr] = useState('
 function NotFound() {
   const s = useApp(), [pet, setPet] = useState(false)
   useEffect(() => { if (!pet) return; const x = setTimeout(() => setPet(false), 3000); return () => clearTimeout(x) }, [pet])
-  return <div className="band"><div className="in narrow lost"><button className="pet" aria-label={t('theCat')} onClick={() => { setPet(true); meow('touch') }}><CatArt mood={pet ? 'happy' : 'sad'} scarf={null} /></button><p className="num" aria-hidden="true">404</p><h1>{t('lostTitle')}</h1><p className="lead">{t('lostText')}</p><a className="btn pri cta" href="/">{t(s.user ? 'lostToday' : 'lostHome')}</a></div></div>
+  return <div className="band"><div className="in narrow lost"><button className="pet" aria-label={t('theCat')} onClick={() => { setPet(true); meow('touch') }}><CatArt mood={pet ? 'happy' : 'sad'} scarf={null} /></button><p className="num" aria-hidden="true">404</p><h1>{t('lostTitle')}</h1><a className="btn pri cta" href="/">{t(s.user ? 'backToday' : 'lostHome')}</a></div></div>
 }

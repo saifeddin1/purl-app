@@ -5,3 +5,4 @@ data
 screenshots/
 video/
 .DS_Store
+.agents/

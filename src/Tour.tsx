@@ -8,10 +8,10 @@ import { book, changeProfile, profile, toast, useApp } from './store'
 const TOURS: Record<string, [target: string, text: Key][]> = {
   plan: [['#inc', 'w_income'], ['.page form fieldset:last-of-type', 'w_bills'], ['#save', 'w_save'], ['#go', 'w_cast']],
   today: [['#can', 'w_lasts'], ['#moneyin', 'w_in'], ['.log', 'w_amount'], ['.yarns', 'w_yarn'], ['#fin', 'w_finish'], ['.scarfcard', 'w_scarf'], ['nav', 'w_nav']],
-  scarves: [['.stats', 'w_stats'], ['.current', 'w_drawer'], ['.blanket', 'w_blanket']],
+  scarves: [['#streak', 'w_stats'], ['.current', 'w_drawer'], ['.blanket', 'w_blanket']],
   goals: [['#cushion', 'w_cushion'], ['#addgoal', 'w_goal']],
   shop: [['#balance', 'w_balance'], ['#patterns h1', 'w_patterns']],
-  together: [['#invite', 'w_invite'], ['#gifts h1', 'w_gifts']],
+  together: [['#invite', 'w_invite'], ['#gifts h2', 'w_gifts']],
 }
 const HEAD = 76, FOOT = 84, GAP = 14
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches

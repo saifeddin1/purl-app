@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Look } from '../shared/logic'
 import { pattern } from '../shared/patterns'
 import { CREAM, baseColor, paintGrid } from './knit'
@@ -28,11 +28,27 @@ export function Toast() {
   const { toast: x } = useApp()
   return x && <div className="toast" role="status" key={x.k}><span>{x.t}</span>{x.undo && <button type="button" onClick={() => { set({ toast: null }); x.undo!() }}>{t('undo')}</button>}</div>
 }
-export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+/** Closes a small popup when something else is pressed, or with Escape. */
+function useAway(ref: RefObject<HTMLElement | null>, on: boolean, close: () => void) {
+  useEffect(() => {
+    if (!on) return
+    const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) close() }, esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close() } }
+    document.addEventListener('pointerdown', away); document.addEventListener('focusin', away); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('focusin', away); document.removeEventListener('keydown', esc) }
+  }, [on])
+}
+/** An explanation that stays out of the way until asked for. It opens under the line it sits on. */
+export function Tip({ children }: { children: ReactNode }) {
+  const [on, set] = useState(false), ref = useRef<HTMLSpanElement>(null), id = useId()
+  useAway(ref, on, () => set(false))
+  return <span className="help" ref={ref} onPointerEnter={e => { if (e.pointerType === 'mouse') set(true) }} onPointerLeave={e => { if (e.pointerType === 'mouse') set(false) }}><button type="button" aria-label={t('moreInfo')} aria-expanded={on} aria-describedby={on ? id : undefined} onClick={e => { e.preventDefault(); set(true) }}>?</button>{on && <span role="tooltip" id={id}>{children}</span>}</span>
+}
+export const Title = ({ children, tip }: { children: ReactNode; tip?: ReactNode }) => <div className="tiprow"><h2>{children}</h2>{tip && <Tip>{tip}</Tip>}</div>
+export function Modal({ open, onClose, title, children, wide, tip }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; tip?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
   return <dialog ref={ref} className={wide ? 'wide' : ''} onClose={onClose} onClick={e => { if (e.target === ref.current) onClose() }} aria-label={title}>
-    {open && <div className="sheet"><div className="row between"><h2>{title}</h2><button className="icon" onClick={onClose} aria-label={t('close')}>×</button></div>{children}</div>}{open && <Toast />}
+    {open && <div className="sheet"><div className="row between"><Title tip={tip}>{title}</Title><button className="icon" onClick={onClose} aria-label={t('close')}>×</button></div>{children}</div>}{open && <Toast />}
   </dialog>
 }
 export function useDraft(ref: RefObject<HTMLInputElement | null>) { return () => { ref.current?.focus(); ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) } }
@@ -44,9 +60,11 @@ export const Dots = () => <svg className="ico" viewBox="0 0 24 24" aria-hidden="
 export interface Act { label: string; run: () => void; danger?: boolean }
 /** Actions for one row, kept out of sight until asked for. */
 export function RowMenu({ title, acts }: { title: string; acts: Act[] }) {
-  const [open, setOpen] = useState(false)
-  return <><button type="button" className="more" aria-label={`${t('moreActions')}: ${title}`} aria-haspopup="dialog" onClick={() => setOpen(true)}><Dots /></button>
-    <Modal open={open} onClose={() => setOpen(false)} title={title}><div className="acts">{acts.map(a => <button key={a.label} type="button" className={a.danger ? 'line hot' : 'line'} onClick={() => { setOpen(false); a.run() }}>{a.label}</button>)}</div></Modal></>
+  const [open, setOpen] = useState<'' | 'down' | 'up'>(''), ref = useRef<HTMLSpanElement>(null)
+  useAway(ref, !!open, () => setOpen(''))
+  useEffect(() => { if (open) ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus() }, [open])
+  return <span className="menu" ref={ref}><button type="button" className="more" aria-label={`${t('moreActions')}: ${title}`} aria-haspopup="menu" aria-expanded={!!open} onClick={() => setOpen(open ? '' : ref.current!.getBoundingClientRect().bottom + acts.length * 48 + 100 > innerHeight ? 'up' : 'down')}><Dots /></button>
+    {open && <span role="menu" className={open}>{acts.map(a => <button key={a.label} type="button" role="menuitem" className={a.danger ? 'hot' : ''} onClick={() => { setOpen(''); a.run() }}>{a.label}</button>)}</span>}</span>
 }
 export function Seg<T extends string>({ label, value, options, pick }: { label: string; value: T; options: [T, ReactNode][]; pick: (v: T) => void }) {
   return <div className="seg" role="radiogroup" aria-label={label}>{options.map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => pick(k)}>{n}</button>)}</div>

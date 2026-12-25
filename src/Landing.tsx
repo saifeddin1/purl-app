@@ -68,7 +68,7 @@ export function Landing() {
     <section className="band" id="faq"><div className="in faq"><h2>{t('l_faq')}</h2>
       <div>{[1, 2, 3, 4, 5].map(i => <details key={i}><summary>{t('l_q' + i)}</summary><p>{t('l_a' + i)}</p></details>)}</div></div></section>
 
-    <section className="band alt"><div className="in last"><button className="pet" aria-label={t('theCat')} onClick={() => meow('touch')}><CatArt mood="idle" scarf={['food', 'cafe', 'move']} /></button><div><h2>{t('l_end')}</h2><p className="lead">{t('l_endT')}</p><Start /></div></div></section>
+    <section className="band alt"><div className="in last"><button className="pet" aria-label={t('theCat')} onClick={() => meow('touch')}><CatArt mood="idle" scarf={['food', 'cafe', 'move']} /></button><div><h2>{t('l_endT')}</h2><Start /></div></div></section>
 
     <footer className="band foot"><div className="in row between"><span className="logo">Purl</span>
       <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}</div>

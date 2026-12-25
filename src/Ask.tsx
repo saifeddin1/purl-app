@@ -12,8 +12,8 @@ export function Amount({ id, value, set, label, big }: { id: string; value: stri
 }
 export interface AskProps { title: string; go: (a: number, n: string) => boolean | void; button: string; note?: { label: string; ph: string }; hint?: string }
 /** One question about an amount. It stays open when `go` says the amount can't be used. */
-export function Ask({ ask, onClose }: { ask: AskProps | null; onClose: () => void }) { return <Modal open={!!ask} onClose={onClose} title={ask?.title ?? ''}>{ask && <Form {...ask} onClose={onClose} />}</Modal> }
-function Form({ go, button, note, hint, onClose }: AskProps & { onClose: () => void }) {
+export function Ask({ ask, onClose }: { ask: AskProps | null; onClose: () => void }) { return <Modal open={!!ask} onClose={onClose} title={ask?.title ?? ''}>{ask && <AskForm {...ask} onClose={onClose} />}</Modal> }
+export function AskForm({ go, button, note, hint, onClose }: AskProps & { onClose: () => void }) {
   const [v, setV] = useState(''), [n, setN] = useState(''), a = num(v)
   return <form className="form" onSubmit={e => { e.preventDefault(); if (a && go(a, n.trim()) !== false) onClose() }}>
     {hint && <p className="soft">{hint}</p>}<Amount id="ask" value={v} set={setV} label={t('amount')} big />

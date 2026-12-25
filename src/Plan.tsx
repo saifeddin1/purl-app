@@ -3,8 +3,8 @@ import { addDays, daysBetween, nextOnDay } from '../shared/dates'
 import { bounds, heldFor, syncDays, current, free, num, setPayday, round, uid, type Bill, type Period, type Plan as P } from '../shared/logic'
 import { oweFor, promised, shortBy } from '../shared/lasting'
 import { app, book, changeBook, profile, toast } from './store'
-import { dMonth, dShort, money, t } from './i18n'
-import { CurrencyPick } from './ui'
+import { dMonth, money, t } from './i18n'
+import { CurrencyPick, Tip } from './ui'
 
 type Row = { id: string; n: string; a: string; due: string; wait?: boolean; once?: boolean }
 /** Next month's bills: the usual ones, and the ones that waited, which come over once. */
@@ -34,9 +34,9 @@ export function PlanForm({ done, startKey }: { done?: () => void; startKey?: str
     })
     toast(t('planSaved')); done?.(); if (!own) scrollTo({ top: 0 })
   }}>
-    <label>{t('income')}<input id="inc" inputMode="decimal" placeholder="0" value={inc} onChange={e => setInc(e.target.value)} /><small>{t('incomeHint')}</small></label>
+    <label className="tiprow"><span>{t('income')}</span><Tip>{t('incomeHint')}</Tip><input id="inc" inputMode="decimal" placeholder="0" value={inc} onChange={e => setInc(e.target.value)} /></label>
     <fieldset><legend>{t('currency')}</legend><CurrencyPick value={cur} pick={setCur} /></fieldset>
-    {live && <label>{t('paydayQ')}<input id="payday" inputMode="numeric" value={pay} onChange={e => setPay(e.target.value)} /><small>{t('paydayHint')} {t('monthRange', { a: dShort(span.start), b: dShort(span.end) })}</small></label>}
+    {live && <label>{t('paydayQ')}<input id="payday" inputMode="numeric" value={pay} onChange={e => setPay(e.target.value)} /></label>}
     <fieldset><legend>{t('billsQ')}</legend>
       <div className="bill heads" aria-hidden="true"><span>{t('billName')}</span><span>{t('amount')}</span><span>{t('dueDay')}</span><span /></div>
       {bills.map((x, i) => <div className="bill" key={x.id}><input aria-label={t('billName')} value={x.n} maxLength={40} onChange={e => edit(i, 'n', e.target.value)} /><input aria-label={t('amount')} inputMode="decimal" placeholder="0" value={x.a} onChange={e => edit(i, 'a', e.target.value)} /><input aria-label={t('dueDay')} inputMode="numeric" value={x.due} onChange={e => edit(i, 'due', e.target.value)} /><button type="button" className="icon" aria-label={t('remove')} onClick={() => setBills(bills.filter((_, j) => j !== i))}>×</button></div>)}
@@ -44,6 +44,6 @@ export function PlanForm({ done, startKey }: { done?: () => void; startKey?: str
     <label>{t('save')}<input id="save" inputMode="decimal" placeholder="0" value={save} onChange={e => setSave(e.target.value)} />{freed > 0 && <small>{t('freedPlan', { a: money(freed, cur) })}</small>}</label>
     {from > span.start && <label>{t('already')}<input id="already" inputMode="decimal" placeholder="0" value={already} onChange={e => setAlready(e.target.value)} /></label>}
     <p id="leaves" aria-live="polite">{!plan.income ? t(plan.bills.length ? 'noWoolHint' : 'enterIncome') : tight ? (over > 0 ? t('tightPlan', { a: money(over, cur) }) : t('fitsNow')) : F <= 0 ? t('tooMuch', { x: money(-F, cur) }) : t('leaves', { f: money(F, cur), d: money(Math.max(0, F - held) / n, cur), n }) + (held > 0 ? ' ' + t('bigTake', { h: money(held, cur) }) : '') + (kept > 0 ? ' ' + t('owePlan', { a: money(kept, cur) }) : '')}</p>
-    <div className="row"><button className="pri" id="go" disabled={!ok}>{own ? t('savePlan') : t('castOn')}</button>{done && <button type="button" className="line" onClick={done}>{t('cancel')}</button>}</div>
+    <button className="pri wide" id="go" disabled={!ok}>{own ? t('savePlan') : t('castOn')}</button>
   </form>
 }

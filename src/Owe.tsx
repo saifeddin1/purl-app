@@ -4,7 +4,7 @@ import { knots, nice, oweLeft, payFrom, promised, usualPace, cushionOf, partsOf 
 import { book, changeBook, changeProfile, profile, toast, useApp, set } from './store'
 import { dMonth, dMonthYear, money, t, tn } from './i18n'
 import { Amount, Ask, type AskProps } from './Ask'
-import { Ball, Modal, RowMenu, Seg } from './ui'
+import { Ball, Modal, RowMenu, Seg, Title } from './ui'
 
 /** A string with one knot per payment. The ones already paid are straight. */
 function Strand({ d }: { d: Debt }) {
@@ -33,7 +33,7 @@ export function Owe({ p }: { p: Period }) {
   const drop = (d: Debt) => { changeProfile(q => { q.debts = q.debts?.filter(x => x.id !== d.id) }); const k = p.start, o = structuredClone(p.owe?.[d.id]); if (o) changeBook(q => { const z = q.periods[k]?.owe?.[d.id]; if (z) z.a = z.used }); toast(t('oweGone'), () => { changeProfile(q => void (q.debts ??= []).push(d)); if (o) changeBook(q => { const z = q.periods[k]; if (z?.owe) z.owe[d.id] = o }) }) }
   const menu = (d: Debt) => <RowMenu title={d.n} acts={[...(oweLeft(d) > 0 ? [{ label: t('otherAmount'), run: () => some(d) }] : []), ...(d.paid.length ? [{ label: t('undoPay'), run: () => undoLast(d) }] : []), { label: t('oweDelete'), run: () => drop(d), danger: true }]} />
   return <div id="owe" className="stack">
-    {open.length > 0 ? <div className="lead0"><h2>{next > 0 ? t('promised', { a: m(next) }) : t('promisedNo')}</h2><p className="soft small">{t('oweHint')}</p></div> : <section className="panel"><p>{t('oweEmpty')}</p><button className="pri" onClick={() => setAdd(true)}>{t('oweFirst')}</button></section>}
+    {open.length > 0 ? <div className="lead0"><Title tip={t('oweHint')}>{next > 0 ? t('promised', { a: m(next) }) : t('promisedNo')}</Title></div> : <section className="panel"><p>{t('oweEmpty')}</p><button className="pri" onClick={() => setAdd(true)}>{t('oweFirst')}</button></section>}
     {open.map(d => { const left = oweLeft(d), { n, done } = knots(d), last = done === n - 1, a = last ? left : Math.min(d.part, left), one = !!d.monthly || last
       return <section className="panel debt" key={d.id}><div className="row between nowrap"><h2>{d.n}</h2><b dir="ltr">{m(left)}</b>{menu(d)}</div><Strand d={d} />
         <div className="row between nowrap"><p className="soft small">{last ? t('lastKnot') : d.monthly ? t('monthlyUntil', { a: m(d.part), m: ((until: string) => (until.slice(0, 4) === s.today.slice(0, 4) || until < inMonths(s.today, 11) ? dMonth(until) : dMonthYear(until)))(inMonths(s.today, Math.ceil(left / d.part - 1e-6))) }) : t('whenCan')}</p><button className="quiet" onClick={() => (one ? pay(d, a) : some(d))}>{one ? t('iPaid', { a: m(a) }) : t('iPaidSome')}</button></div></section> })}
@@ -61,5 +61,5 @@ function Free({ d, p, onClose }: { d: Debt | null; p: Period; onClose: () => voi
     {d.monthly ? <><h3>{t('woolWhere')}</h3>{pick('#f0a93a', t('longerDays'), more > 0 ? tn('moreDays', more) : t('perMonthMore', { a: m(d.part) }), () => { onClose(); toast(t('tLonger')) })}
       {!cu.full && pick('#25887b', t('cushion'), cu.have + d.part >= cu.target ? t('fillsIt') : t('perMonthMore', { a: m(d.part) }), () => give('cushion'))}
       {goals.map(g => <div key={g.id}>{pick(COL[g.c], g.who ? t('forWho', { w: g.who }) : g.n, d.part >= g.target - partsOf(g).have ? t('finishesIt') : t('perMonthMore', { a: m(d.part) }), () => give(g.id))}</div>)}
-      <button className="text" onClick={onClose}>{t('decideLater')}</button></> : <button className="pri wide" onClick={onClose}>{t('nice')}</button>}</Modal>
+      <button className="text" onClick={onClose}>{t('decideLater')}</button></> : <button className="pri wide" onClick={onClose}>{t('close')}</button>}</Modal>
 }

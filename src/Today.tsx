@@ -11,7 +11,7 @@ import { meow } from './meow'
 import { Ball, Knit } from './ui'
 import { PlanForm } from './Plan'
 import { CatSays, letWait } from './Extras'
-import { GoldNote, Hero } from './Lasting'
+import { Hero } from './Lasting'
 import { useWeekQuests } from './Quests'
 import { SpendRow, newestFirst, removeSpend } from './purchases'
 
@@ -35,7 +35,7 @@ export function Today() {
   }, [location.search])
   // The day being looked at decides the month, so yesterday stays reachable after a new month starts.
   const p = cur && (Object.values(b.periods).find(q => q.from <= sel && sel <= q.end) ?? cur)
-  if (!p) return <div className="page"><h1>{t('planTitle')}</h1><p>{t('pitch')}</p><section className="panel"><PlanForm key={bookId()} /></section></div>
+  if (!p) return <div className="page"><h1>{t('planTitle')}</h1><section className="panel"><PlanForm key={bookId()} /></section></div>
 
   const C = calc(p, s.today), edge = s.today < p.end ? s.today : p.end, day = sel < p.from ? p.from : sel > edge ? edge : sel, before = sorted(b).find(q => q.end < p.from), after = sorted(b).filter(q => q.from > p.end && q.from <= s.today).at(-1), x = C.at[day] ?? C.days[0], isToday = day === s.today
   // An amount typed by hand wins over one read from a sentence in the note.
@@ -92,11 +92,10 @@ export function Today() {
         <p id="say" className={warn ? 'hot' : ''} aria-live="polite">{say}</p>
         {strip}
       </section>}
-      {isToday && p.tight && <div className="o2"><GoldNote /></div>}
 
       <section className="panel o3 composer">
-        <div className="row between"><h2>{t('logIt')}</h2><span className="soft small">{t(isToday ? 'knitsToday' : 'knitsThat')}</span></div>
-        {quick.length > 0 ? <div className="quick" aria-label={t('quick')}>{quick.map(q => <span key={q.id} className="chip"><button onClick={() => log(q.c, q.a, q.n)}><i style={{ background: COL[q.c] }} />{q.n || t(q.c)} <b>{n2(q.a)}</b></button><button className="pin" title={t(q.pinned ? 'unpin' : 'pin')} aria-label={`${t(q.pinned ? 'unpin' : 'pin')} ${q.n || t(q.c)}`} aria-pressed={!!q.pinned} onClick={() => changeBook(d => { if (q.pinned) d.pins = d.pins.filter(z => z.id !== q.id); else if (!d.pins.some(z => z.id === q.id)) d.pins.push({ id: q.id, n: q.n, a: q.a, c: q.c }) })}><Pinned on={!!q.pinned} /></button></span>)}</div> : <p className="soft small">{t('quickHint')}</p>}
+        <h2>{t('logIt')}</h2>
+        {quick.length > 0 && <div className="quick" aria-label={t('quick')}>{quick.map(q => <span key={q.id} className="chip"><button onClick={() => log(q.c, q.a, q.n)}><i style={{ background: COL[q.c] }} />{q.n || t(q.c)} <b>{n2(q.a)}</b></button><button className="pin" title={t(q.pinned ? 'unpin' : 'pin')} aria-label={`${t(q.pinned ? 'unpin' : 'pin')} ${q.n || t(q.c)}`} aria-pressed={!!q.pinned} onClick={() => changeBook(d => { if (q.pinned) d.pins = d.pins.filter(z => z.id !== q.id); else if (!d.pins.some(z => z.id === q.id)) d.pins.push({ id: q.id, n: q.n, a: q.a, c: q.c }) })}><Pinned on={!!q.pinned} /></button></span>)}</div>}
         <div className="log">
           <div className="amount">{isPrefix(sym(b.cur)) && <span className="unit">{sym(b.cur)}</span>}<input id="amt" ref={input} inputMode="decimal" autoComplete="off" aria-label={t('amount')} placeholder={!amt && read?.a ? String(read.a) : '0'} className={!amt && read?.a ? 'read' : ''} value={amt} onChange={e => setAmt(e.target.value)} />{!isPrefix(sym(b.cur)) && <span className="unit">{sym(b.cur)}</span>}
             <SayIt busy={busy} setBusy={setBusy} onText={(text, done) => { setAmt(''); sentence(text); if (done) finishRead(parseEntry(text)) }} onScan={e => { setAmt(e.a ? String(e.a) : ''); setRead(null); setNote(e.n); finishRead(e) }} /></div>
@@ -105,22 +104,20 @@ export function Today() {
         <p className="soft small" aria-live="polite">{hint ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('tapWool')}</p>
         <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>
         {a > 0 && !editId && isToday && <button className="text" id="notyet" onClick={() => { letWait(noteText, a, hint ?? guessCat(noteText)); clear() }}>{t('xNotYet')}</button>}
-        {x.spent > 0 && isToday && <p className="small">{t('spentToday')} <b dir="ltr">{m(x.spent)}</b></p>}
-        <div className="row">{!x.closed && <button id="fin" className="line" onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{t(x.spent ? 'finish' : isToday ? 'finishFree' : 'finishFreeThat')}</button>}
+        <div className="row">{!x.closed && <button id="fin" className="line" title={t('finishHint')} onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{t(x.spent ? 'finish' : isToday ? 'finishFree' : 'finishFreeThat')}</button>}
           {x.over && x.closed && !x.mended && C.needles > 0 && <button id="mend" className="pri" onClick={() => change(q => { if (!q.mend.includes(day)) q.mend.push(day) }, t('tMended'), q => { q.mend = q.mend.filter(d => d !== day) })}>{t('mend')}</button>}</div>
-        {!x.closed && <p className="soft small">{t('finishHint')}</p>}
         {waiting.length > 0 && <div className="wait"><p>{t('waiting', { n: waiting.length })}</p><div className="row">{waiting.slice(-5).map(d => <button key={d.d} className="line" onClick={() => { go(d.d); input.current?.focus() }}>{dShort(d.d)}</button>)}<button id="none" className="line" onClick={() => { const l = waiting.map(d => d.d); change(q => { q.done = [...new Set([...q.done, ...l])] }, t('caughtUp'), q => { q.done = q.done.filter(d => !l.includes(d)) }) }}>{t('noneSpent')}</button></div></div>}
       </section>
     </div>
 
     <div className="aside">
       <div className="o2">{isToday && p === cur ? <CatSays key={bookId()} p={p} change={change} mood={mood} idle={corner} onHush={() => hush(n => n + 1)} /> : corner}</div>
-      <section className="panel scarfcard o5">
+      <a className="panel scarfcard o5" href="/scarves">
         <Knit className="scarf" label={caption} deps={[p, s.today, anim?.t, pr.look.base]} draw={(cv, w) => { const h = w * 1.25, { g, R } = setup(cv, w, h); cv.style.height = h + 'px'; paintSwatch(g, R, p, s.today, pr.look, 0, 0, w, h) }} />
-        <div><p className="soft small">{dMonth(+p.start.slice(8) > 15 ? p.end : p.start)}</p><p className="big" id="cap">{caption}</p><a href="/scarves">{t('openScarf')}</a></div>
-      </section>
-      <section className="panel o6"><div className="row between"><h2>{t('recent')}</h2><a href="/month">{t('seeAll')}</a></div>
-        {recent.length ? <ul className="rows">{recent.map(i => <SpendRow key={i.id} p={p} i={i} date onEdit={i => { go(i.d); fillFrom(i) }} onRemove={i => { if (editId === i.id) clear(); removeSpend(p.start, i) }} />)}</ul> : <p className="soft">{t('firstBuy')}</p>}</section>
+        <p className="big" id="cap">{caption}</p><span className="go" aria-hidden="true">›</span>
+      </a>
+      {recent.length > 0 && <section className="panel o6"><div className="row between"><h2>{t('recent')}</h2><a href="/month">{t('seeAll')}</a></div>
+        <ul className="rows">{recent.map(i => <SpendRow key={i.id} p={p} i={i} date onEdit={i => { go(i.d); fillFrom(i) }} onRemove={i => { if (editId === i.id) clear(); removeSpend(p.start, i) }} />)}</ul></section>}
     </div>
   </div>
 }
