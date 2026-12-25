@@ -5,6 +5,7 @@ import { api, book, changeBook, changeProfile, info, logout, me, profile, set, t
 import { LANGS, allCurrencies, dShort, errText, sym, t } from './i18n'
 import { CatName } from './Today'
 import { toCsv } from '../shared/csv'
+import { PlusRow } from './Plus'
 import { meow, quiet, setQuiet } from './meow'
 import { LinkBox, Seg, Tip, copy, saveFile } from './ui'
 import { setTheme, theme, type Theme } from './theme'
@@ -32,6 +33,7 @@ export function Settings() {
   const codes = [...new Set([...allCurrencies().list.map(c => c.code), b.cur])]
   return <div className="page settings">
     <h1>{t('settings')}</h1>
+    <PlusRow />
     <section className="panel prefs">
       <div className="pref"><span>{t('themeGroup')}</span>
         <Seg label={t('themeGroup')} value={look} options={[['light', t('themeL')], ['dark', t('themeD')], ['auto', t('themeA')]]} pick={v => { setLook(v); setTheme(v) }} /></div>

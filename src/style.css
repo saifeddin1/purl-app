@@ -198,3 +198,6 @@ label.tiprow>.inline{flex:1 0 100%}.admin .charts{margin-top:24px}.band .tiprow{
 .composer .onday{display:flex;align-items:center;gap:10px;margin:0}.composer .onday input{flex:1;max-width:200px}
 .sums{display:grid;gap:6px;margin:14px 0 0}.sums div{display:flex;justify-content:space-between;gap:12px}.sums dt{color:var(--soft)}.sums dd{margin:0;font-weight:700}#bymonth .bar{margin-top:4px}#where .tiprow{margin:0}
 #every #search{width:100%;margin-bottom:12px}
+.tag.ask{color:light-dark(#9a5b00,#ffc46b)}.pluscard{display:grid;gap:10px;margin:18px 0}.pluscard p{margin:0}
+.plusrow .pref small{display:block;font-weight:400}.ticks{list-style:none;padding:0;margin:0;display:grid;gap:8px}.ticks li{display:flex;gap:10px;align-items:baseline}.ticks li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#25887b;transform:translateY(-1px)}.upgrade{display:grid;gap:14px}.upgrade h3{margin:0}.upgrade p{margin:0}
+.prices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:18px 0}.price{background:var(--surface);border-radius:22px;padding:22px;display:grid;gap:14px;align-content:start}.price h3,.price p{margin:0}.price.plus{box-shadow:inset 0 0 0 2px var(--ink)}.plans{display:grid;gap:6px}.plans p{display:flex;justify-content:space-between;gap:12px}

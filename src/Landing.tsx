@@ -8,6 +8,8 @@ import { baseColor, cells, paintRow, paintScarf } from './knit'
 import { CatArt } from './cat'
 import { meow } from './meow'
 import { Ball, Knit } from './ui'
+import { PLANS, PRICES, priceIn } from '../shared/plus'
+import { PLUS_FEATURES } from './Plus'
 
 const LOOK = { base: 'navy', needle: 'wood', fringe: 'classic', bg: 'mist' }
 const blank = (from: string, days: number, income: number): Period => ({ start: from, end: addDays(from, days - 1), from, income, bills: [], save: 0, already: 0, sp: [], done: [], mend: [], paid: [], pics: {} })
@@ -42,6 +44,18 @@ function TryIt({ today }: { today: string }) {
   </div>
 }
 
+/** Free and Plus side by side, priced in the site's main currency. */
+function Pricing() {
+  const def = allCurrencies().def, { cur, p } = priceIn(def), usd = PRICES.USD
+  return <section className="band alt" id="pricing"><div className="in"><h2>{t('l_price')}</h2>
+    <div className="prices">
+      <div className="price"><h3>{t('l_free')}</h3><ul className="ticks">{[1, 2, 3, 4].map(i => <li key={i}>{t('ff_' + i)}</li>)}</ul></div>
+      <div className="price plus"><h3>Purl Plus</h3><div className="plans">{PLANS.map(k => <p key={k}><span>{t('p_' + k)}</span><b>{t('pr_' + k, { a: money(p[k], cur) })}</b></p>)}</div>
+        <p>{t('l_plusP')}</p><ul className="ticks">{PLUS_FEATURES.map(k => <li key={k}>{t(k)}</li>)}</ul>
+        {cur === 'TND' && <p className="soft small">{t('l_abroad', { m: money(usd.month, 'USD'), y: money(usd.year, 'USD'), f: money(usd.founder, 'USD') })}</p>}</div>
+    </div><p className="soft">{t('l_upLater')}</p></div></section>
+}
+
 const Start = () => <a className="btn pri cta" href="/signup">{t('l_cta')}</a>
 export function Landing() {
   const s = useApp(), p = sample(s.today)
@@ -64,6 +78,8 @@ export function Landing() {
 
     <section className="band deep" id="features"><div className="in"><h2>{t('l_feat')}</h2>
       <div className="feats">{[1, 2, 3, 4, 5, 6].map(i => <div key={i}><h3>{t('l_f' + i)}</h3><p>{t('l_f' + i + 't', { x: sayExample(allCurrencies().def, lang()) })}</p></div>)}</div></div></section>
+
+    <Pricing />
 
     <section className="band" id="faq"><div className="in faq"><h2>{t('l_faq')}</h2>
       <div>{[1, 2, 3, 4, 5].map(i => <details key={i}><summary>{t('l_q' + i)}</summary><p>{t('l_a' + i)}</p></details>)}</div></div></section>

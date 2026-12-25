@@ -35,6 +35,15 @@ old=c('a','GET','/me')[1]['profile'];ok('give 5000',g(5000)[1]=={'stitches':5000
 ok('nonsense refused',[g(x)[0] for x in (0,'abc',None,2000000)]==[400]*4)
 ok('normal user cannot give',c('a','POST',f'/admin/users/{ida}/stitches',{'n':5})[0]==403)
 st,x=c('a','PUT','/profile',old);ok('an open app cannot overwrite the gift',st==409 and x['data']['spent']==-250)
+# Purl Plus: people ask, the superadmin gives it by hand
+ok('nobody has Plus at first',c('a','GET','/me')[1]['user']['plus']=='' and c('a','GET','/me')[1]['user']['ask'] is None)
+ok('a bad plan is refused',c('a','POST','/plus/ask',{'plan':'gold'})[0]==400)
+c('a','POST','/plus/ask',{'plan':'year'});ok('asking is remembered',c('a','GET','/me')[1]['user']['ask']['plan']=='year' and u()['plus_ask']=='year')
+ok('normal user cannot give Plus',c('a','POST',f'/admin/users/{ida}/plus',{'until':'2099-01-01'})[0]==403)
+ok('a bad date is refused',c('s','POST',f'/admin/users/{ida}/plus',{'until':'soon'})[0]==400)
+c('s','POST',f'/admin/users/{ida}/plus',{'until':'2099-01-01'});me_=c('a','GET','/me')[1]['user'];ok('giving Plus answers the request',me_['plus']=='2099-01-01' and me_['ask'] is None)
+ok('giving Plus is written down',c('s','GET','/admin')[1]['audit'][0]['what']=='Gave Plus until 2099-01-01')
+c('s','POST',f'/admin/users/{ida}/plus',{'until':''});ok('Plus can be taken back',c('a','GET','/me')[1]['user']['plus']=='')
 # secret spending never leaves
 b=c('a','GET','/me')[1]['books'][0];today=time.strftime('%Y-%m-%d');b['data']['periods'][today]={'start':today,'end':today,'from':today,'income':1000,'bills':[],'save':0,'already':0,'sp':[{'id':'z','d':today,'a':98765.43,'c':'cafe','n':'SECRETNOTE'}],'done':[],'mend':[],'paid':[],'pics':{}};b['data']['v']='ORIGINAL'
 ok('Ana saves',c('a','PUT','/books/'+b['id'],{'rev':b['rev'],'data':b['data']})[0]==200)

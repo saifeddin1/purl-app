@@ -8,6 +8,7 @@ import { adminRoutes, dailyBackup } from './admin'
 import { calc, current, streak, type Book, type Profile } from '../shared/logic'
 import { iso } from '../shared/dates'
 import { PATTERNS } from '../shared/patterns'
+import { PLANS } from '../shared/plus'
 import { DEFAULT_CURRENCIES, symbolOf, withSymbol } from '../shared/currency'
 
 const PROD = process.env.NODE_ENV === 'production', PORT = +(process.env.PORT ?? 3001), DAY = 864e5
@@ -95,11 +96,17 @@ app.use('/api', (q: Request, _r: Response, next: NextFunction) => {
 const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data) }))
 function state(id: string) {
   const u = get('SELECT * FROM users WHERE id=?', id)!
-  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role }, banner: setting('banner', ''), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
+  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role, plus: u.plus_until, ask: u.plus_ask ? { plan: u.plus_ask, at: u.plus_asked } : null }, banner: setting('banner', ''), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
 }
 const mine = (q: Request) => { const b = get('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE books.id=? AND user=?', q.params.id, me(q)); if (!b) throw new Fail(404, 'book'); return b }
 
 app.get('/api/me', (q, r) => { r.json(state(me(q))) })
+// Asking for Plus only tells the admin. They get in touch, take payment, and give Plus from the admin page.
+app.post('/api/plus/ask', (q, r) => {
+  const plan = q.body?.plan
+  if (plan !== '' && !(PLANS as readonly string[]).includes(plan)) throw new Fail(400, 'plan')
+  run('UPDATE users SET plus_ask=?, plus_asked=? WHERE id=?', plan, plan ? Date.now() : 0, me(q)); r.json({})
+})
 // Saves carry the revision they started from. A stale one gets the newest copy back, and the app replays its change on top.
 app.put('/api/profile', (q, r) => {
   const d = q.body?.data

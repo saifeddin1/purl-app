@@ -3,9 +3,11 @@ import { api, me, refresh, toast, useApp } from './store'
 import { errText } from './i18n'
 import { LinkBox, Modal, Tip, Title, saveFile } from './ui'
 import { checkCurrencies, shownAs, withSymbol, type Currencies } from '../shared/currency'
+import { FOREVER, hasPlus } from '../shared/plus'
+import { addDays } from '../shared/dates'
 
 // The owner's dashboard, in English only. It works with counts and dates: nobody's amounts or notes are ever sent here.
-interface Person { id: string; name: string; email: string; role: string; blocked: boolean; created: string; seen: number; devices: number; friends: number; purchases: number; active: number; last: string | null; streak: number; stitches: number }
+interface Person { id: string; name: string; email: string; role: string; blocked: boolean; created: string; seen: number; devices: number; friends: number; purchases: number; active: number; last: string | null; streak: number; stitches: number; plus_until: string; plus_ask: string; plus_asked: number }
 interface Backup { name: string; kind: string; at: number; bytes: number }
 interface Data { days: string[]; series: { joined: number[]; active: number[]; buys: number[] }; users: Person[]; tables: { label: string; n: number }[]; bytes: number; uptime: number; memory: number; node: string; version: string; backups: Backup[]; settings: { signups: boolean; banner: string; keep: number; currencies: Currencies }; audit: { id: number; at: string; who: string; what: string; target: string }[] }
 interface Ask { title: string; text: string; go: string; hot?: boolean; run: (password: string) => Promise<unknown> }
@@ -36,7 +38,7 @@ function Chart({ title, days, values, line, unit }: { title: string; days: strin
     <details><summary>Show as table</summary><div className="scroll short"><table><thead><tr><th>Day</th><th className="r">{title}</th></tr></thead><tbody>{days.map((d, i) => <tr key={d}><td>{day(d)}</td><td className="r">{num(values[i])}</td></tr>).reverse()}</tbody></table></div></details></figure>
 }
 
-const GROUPS = [['all', 'Everyone'], ['week', 'Active this week'], ['quiet', 'Quiet for a week'], ['never', 'Never started'], ['blocked', 'Blocked'], ['super', 'Superadmins']] as const
+const GROUPS = [['all', 'Everyone'], ['week', 'Active this week'], ['quiet', 'Quiet for a week'], ['never', 'Never started'], ['asked', 'Asked for Plus'], ['plus', 'Plus'], ['blocked', 'Blocked'], ['super', 'Superadmins']] as const
 export default function Admin() {
   const s = useApp(), [d, setD] = useState<Data | null>(null), [err, setErr] = useState(''), [range, setRange] = useState(30), [find, setFind] = useState(''), [group, setGroup] = useState<string>('all'), [sort, setSort] = useState('created'), [who, setWho] = useState(''), [ask, setAsk] = useState<Ask | null>(null), [adding, setAdding] = useState(false), [pass, setPass] = useState<{ email: string; pass: string } | null>(null), [banner, setBanner] = useState<string | null>(null), [keep, setKeep] = useState<string | null>(null)
   const load = useCallback(() => api<Data>('GET', `/admin?days=${range}&today=${s.today}`).then(x => { setD(x); setErr('') }).catch(e => setErr(errText(e))), [range, s.today])
@@ -45,7 +47,7 @@ export default function Admin() {
   const act = async (f: () => Promise<unknown>, done: string) => { try { await f(); toast(done); await load(); return true } catch (e) { toast(errText(e)); return false } }
   if (!d) return <div className="band"><div className="in"><h1>Superadmin</h1><p className="lead">{err || 'Loading…'}</p></div></div>
   const ago = (p: Person) => (p.last ? Math.round((utc(s.today).getTime() - utc(p.last).getTime()) / 864e5) : Infinity), in7 = (p: Person) => ago(p) < 7
-  const fits: Record<string, (p: Person) => boolean> = { all: () => true, week: in7, quiet: p => !!p.last && !in7(p), never: p => !p.last, blocked: p => p.blocked, super: p => p.role === 'super' }
+  const fits: Record<string, (p: Person) => boolean> = { all: () => true, week: in7, quiet: p => !!p.last && !in7(p), never: p => !p.last, blocked: p => p.blocked, super: p => p.role === 'super', asked: p => !!p.plus_ask, plus: p => hasPlus(p.plus_until, s.today) }
   const order: Record<string, (a: Person, b: Person) => number> = { created: (a, b) => (a.created < b.created ? 1 : -1), name: (a, b) => a.name.localeCompare(b.name), last: (a, b) => ago(a) - ago(b) || 0, purchases: (a, b) => b.purchases - a.purchases, streak: (a, b) => b.streak - a.streak }
   const list = d.users.filter(p => fits[group](p) && (p.name + ' ' + p.email).toLowerCase().includes(find.trim().toLowerCase())).sort(order[sort]), p = d.users.find(x => x.id === who), mine = p?.id === me().id, url = `/admin/users/${who}`
   const setting = (x: object, done: string) => act(() => api('PUT', '/admin/settings', x), done)
@@ -59,7 +61,7 @@ export default function Admin() {
     <div className="band alt" id="people"><div className="in"><div className="row between"><h2>People</h2><button className="pri" id="addperson" onClick={() => setAdding(true)}>Add account</button></div>
       <div className="filters"><label>Search<input id="find" type="search" placeholder="Name or email" value={find} onChange={e => setFind(e.target.value)} /></label><label>Show<select id="group" value={group} onChange={e => setGroup(e.target.value)}>{GROUPS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label><label>Sort by<select value={sort} onChange={e => setSort(e.target.value)}><option value="created">Newest</option><option value="last">Last active</option><option value="name">Name</option><option value="purchases">Purchases</option><option value="streak">Streak</option></select></label></div>
       <div className="scroll"><table className="people"><thead><tr><th>Person</th><th>Joined</th><th>Last active</th><th className="r">Streak</th><th className="r">Purchases</th><th className="r">Devices</th><th><span className="sr">Actions</span></th></tr></thead>
-        <tbody>{list.map(x => <tr key={x.id} data-email={x.email}><td><b><bdi>{x.name}</bdi></b>{x.role === 'super' && <span className="tag">Superadmin</span>}{x.blocked && <span className="tag bad">Blocked</span>}<small className="soft">{x.email}</small></td><td>{day(x.created)}</td><td>{x.last === s.today ? 'Today' : x.last ? day(x.last) : 'Never'}{x.seen > 0 && <small className="soft">{new Date(x.seen).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>}</td><td className="r">{num(x.streak)}</td><td className="r">{num(x.purchases)}</td><td className="r">{num(x.devices)}</td><td className="r"><button className="line" onClick={() => setWho(x.id)} aria-label={`Manage ${x.name}`}>Manage</button></td></tr>)}</tbody></table>{!list.length && <p className="none">Nobody matches.</p>}</div>
+        <tbody>{list.map(x => <tr key={x.id} data-email={x.email}><td><b><bdi>{x.name}</bdi></b>{x.role === 'super' && <span className="tag">Superadmin</span>}{x.blocked && <span className="tag bad">Blocked</span>}{hasPlus(x.plus_until, s.today) && <span className="tag">Plus</span>}{x.plus_ask && <span className="tag ask">Asked for Plus</span>}<small className="soft">{x.email}</small></td><td>{day(x.created)}</td><td>{x.last === s.today ? 'Today' : x.last ? day(x.last) : 'Never'}{x.seen > 0 && <small className="soft">{new Date(x.seen).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>}</td><td className="r">{num(x.streak)}</td><td className="r">{num(x.purchases)}</td><td className="r">{num(x.devices)}</td><td className="r"><button className="line" onClick={() => setWho(x.id)} aria-label={`Manage ${x.name}`}>Manage</button></td></tr>)}</tbody></table>{!list.length && <p className="none">Nobody matches.</p>}</div>
     </div></div>
 
     <div className="band" id="data"><div className="in cols"><section><Title tip="Purl makes one every day by itself. The newest always stays. They are only on this server, so download one now and then.">Backups</Title>
@@ -114,6 +116,7 @@ function Manage({ p, mine, act, url, ask, shown, load, close }: { p: Person; min
   const give = (e: FormEvent) => { e.preventDefault(); const k = +n; void act(async () => { await api('POST', url + '/stitches', { n: k }); if (mine) await refresh() }, k < 0 ? 'Stitches taken back.' : `${num(k)} stitches given.`).then(ok => ok && setN('')) }
   return <><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt className="soft">{k}</dt><dd>{v}</dd></div>)}</dl>
     <form className="form" onSubmit={save}><label>Name<input id="mname" maxLength={40} value={name} onChange={e => setName(e.target.value)} /></label><label>Email<input id="memail" type="email" value={email} onChange={e => setEmail(e.target.value)} /></label><div><button className="line" disabled={name === p.name && email === p.email}>Save</button></div></form>
+    <PlusCard p={p} url={url} act={act} />
     <form className="form" onSubmit={give}><label className="tiprow"><span>Give stitches</span><Tip>Use a minus sign to take some back. Their level doesn’t change.</Tip><div className="inline"><input id="give" inputMode="text" placeholder="For example 500" value={n} onChange={e => setN(e.target.value.replace(/[^\d-]/g, ''))} /><button className="line" disabled={!+n}>Give</button></div></label></form>
     {mine ? <p className="soft">This is you. Change your password in Settings.</p> : <div className="row gap" id="actions">
       <button className="line" onClick={() => ask({ title: 'Reset password', text: `${p.name} is logged out everywhere and gets a temporary password.`, go: 'Reset password', run: async password => { const r = await api('POST', url + '/password', { password }); await load(); shown(r.pass) } })}>Reset password</button>
@@ -121,4 +124,17 @@ function Manage({ p, mine, act, url, ask, shown, load, close }: { p: Person; min
       <button className="line" onClick={() => act(() => api('PUT', url, { blocked: !p.blocked }), p.blocked ? 'Unblocked.' : 'Blocked and logged out.')}>{p.blocked ? 'Unblock' : 'Block'}</button>
       <button className="line" onClick={() => ask({ title: p.role ? 'Remove superadmin' : 'Make superadmin', text: p.role ? `${p.name} will no longer see this page.` : `${p.name} will be able to do everything you can do here.`, go: p.role ? 'Remove' : 'Make superadmin', hot: true, run: async password => { await api('PUT', url, { role: p.role ? '' : 'super', password }); toast('Saved.'); await load() } })}>{p.role ? 'Remove superadmin' : 'Make superadmin'}</button>
       <button className="line hot" onClick={() => ask({ title: 'Delete account', text: `${p.name}’s account and budget are deleted for good. Only a backup could bring them back.`, go: 'Delete account', hot: true, run: async password => { await api('POST', url + '/delete', { password }); toast('Deleted.'); close(); await load() } })}>Delete account</button></div>}</>
+}
+
+const PLAN_NAME: Record<string, string> = { month: 'monthly', year: 'yearly', founder: 'founder' }
+/** Gives Plus by hand once someone has paid. Giving it also answers their request. */
+function PlusCard({ p, url, act }: { p: Person; url: string; act: (f: () => Promise<unknown>, done: string) => Promise<boolean> }) {
+  const s = useApp(), on = hasPlus(p.plus_until, s.today), [until, setUntil] = useState(on && p.plus_until !== FOREVER ? p.plus_until : '')
+  const give = (d: string) => act(async () => { await api('POST', url + '/plus', { until: d }); if (p.id === me().id) await refresh() }, d ? (d === FOREVER ? 'Plus given for life.' : `Plus given until ${day(d)}.`) : 'Plus removed.')
+  const from = on && p.plus_until !== FOREVER ? p.plus_until : s.today, months = (n: number) => { const d = new Date(from + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10) }
+  return <section className="pluscard"><div className="tiprow"><h3>Purl Plus</h3><Tip>Give Plus once they have paid you. Adding a month or a year counts from the end of the Plus they already have.</Tip></div>
+    <p>{p.plus_ask ? <><b>Asked for the {PLAN_NAME[p.plus_ask]} plan</b> on {day(p.plus_asked)}. </> : null}{on ? (p.plus_until === FOREVER ? 'Has Plus for life.' : `Has Plus until ${day(p.plus_until)}.`) : p.plus_until ? `Plus ended on ${day(addDays(p.plus_until, 1))}.` : 'No Plus.'}</p>
+    <div className="row gap"><button className="line" onClick={() => give(months(1))}>Add a month</button><button className="line" onClick={() => give(months(12))}>Add a year</button><button className="line" onClick={() => give(FOREVER)}>For life</button></div>
+    <form className="row" onSubmit={e => { e.preventDefault(); if (until) void give(until) }}><label>Plus until<div className="inline"><input id="plusuntil" type="date" min={s.today} value={until} onChange={e => setUntil(e.target.value)} /><button className="line" disabled={!until}>Save</button></div></label></form>
+    {on && <button className="text hot" onClick={() => give('')}>Remove Plus</button>}</section>
 }

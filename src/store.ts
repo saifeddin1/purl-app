@@ -7,7 +7,7 @@ import { choosePicture, current, safeDays, settle, showUp, slotOf, syncDays, typ
 import { leftNow, nextPeriod } from '../shared/lasting'
 import { landed, type Sent } from '../shared/sync'
 
-export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string }
+export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string; plus: string; ask: { plan: string; at: number } | null }
 export interface BookInfo { id: string; name: string }
 export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message) } }
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
