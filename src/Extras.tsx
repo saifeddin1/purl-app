@@ -3,10 +3,11 @@ import { addDays } from '../shared/dates'
 import { feasts } from '../shared/patterns'
 import { COL, WAIT, askWorth, calc, endDay, guessCat, keptBy, letGo, newWish, num, planDay, pullOut, putAside, spare, story, syncDays, uid, waitingFor, warning, worth, type BigDay, type Book, type Cat, type Period, type Spend, type Wish } from '../shared/logic'
 import { paintScarf } from './knit'
-import { act, app, book, changeBook, profile, set, toast, useApp } from './store'
+import { act, app, book, canPlan, changeBook, profile, set, toast, useApp } from './store'
 import { dDay, dMonth, dShort, money, sym, t, tn } from './i18n'
 import { cushionOf, goalDelay, hardTime, isLeft, moneyIn, saveFromDays, undoMove, usualPace, wonBy } from '../shared/lasting'
 import { Ask } from './Ask'
+import { Tenths } from './charts'
 import { PlanForm } from './Plan'
 import { CatArt, type Mood } from './cat'
 import { meow } from './meow'
@@ -33,7 +34,7 @@ export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: 
   }}>{g.n}</button>)}<button className="text" onClick={() => setKept(null)}>{t('xKeepIt')}</button></>)
 
   const news = p.news?.[0], k0 = p.start, d0 = s.today, seen = () => changeBook(q => { const z = q.periods[k0]; if (z) z.news = z.news?.filter(x => x !== news) })
-  if (news === 'plan') return <>{card(t('newMonth', { m: dMonth(+k0.slice(8) > 15 ? p.end : k0) }), <><button className="line" onClick={() => setPlan(true)}>{t('editPlan')}</button><button className="line" onClick={seen}>{t('ok')}</button></>)}
+  if (news === 'plan') return <>{card(t('newMonth', { m: dMonth(+k0.slice(8) > 15 ? p.end : k0) }), <>{canPlan() && <button className="line" onClick={() => setPlan(true)}>{t('editPlan')}</button>}<button className="line" onClick={seen}>{t('ok')}</button></>)}
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}>{plan && <PlanForm startKey={k0} done={() => { setPlan(false); seen() }} />}</Modal></>
   if (news === 'count') return <>{card(t('leftAsk'), <><button className="line" onClick={() => setCount(true)}>{t('enterAmt')}</button><button className="line" onClick={seen}>{t('nothing')}</button></>)}
     <Ask ask={count ? { title: t('fromLast'), button: t('saveBtn'), go: a => { const id = uid(); changeBook(q => { const z = q.periods[k0]; if (z) moneyIn(z, d0, a, id) }); seen(); toast(t('tAdded', { a: m(a) })) } } : null} onClose={() => setCount(false)} /></>
@@ -96,7 +97,7 @@ export function Worth() {
   if (!top) return null // nothing to say until a few answers are in
   return <section id="worth" className="panel"><Title tip={t('worthSoon')}>{t('worthTitle')}</Title>
     <p className="big">{top.no / (top.yes + top.no) >= .25 ? t('worthTop', { n: top.no, m: top.yes + top.no, c: t(top.c) }) : t('worthGood')}</p><p className="dimt">{t('worthKey')}</p>
-      {w.cats.map(x => <div className="bar" key={x.c}><span>{t(x.c)}</span><span><i style={{ width: x.yes / (x.yes + x.no) * 100 + '%', background: COL[x.c] }} /></span><b>{t('worthOf', { n: x.yes, m: x.yes + x.no })}</b></div>)}
+      {w.cats.map(x => <div className="bar" key={x.c}><span>{t(x.c)}</span><Tenths v={x.yes / (x.yes + x.no)} color={COL[x.c]} /><b>{t('worthOf', { n: x.yes, m: x.yes + x.no })}</b></div>)}
       {w.lost > 0 && <p className="dimt">{t('worthLost', { a: money(w.lost, b.cur) })}</p>}</section>
 }
 

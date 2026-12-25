@@ -14,12 +14,14 @@ import { CatSays, letWait } from './Extras'
 import { Hero } from './Lasting'
 import { useWeekQuests } from './Quests'
 import { SpendRow, newestFirst, removeSpend } from './purchases'
+import { liveWools } from './wools'
+import { hasPlus } from '../shared/plus'
 
 const monthOf = (b: Book, d: string) => Object.values(b.periods).find(q => q.from <= d && d <= q.end)
 const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d'); return isDate(d) ? d : null }
 type Read = { a: number; c: Cat; n: string } | null
 export function Today() {
-  const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
+  const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today), plus = hasPlus(me().plus, s.today)
   const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [read, setRead] = useState<Read>(null), [editId, setEdit] = useState<string | null>(null), [moveTo, setMoveTo] = useState(''), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), [, hush] = useState(0)
   const [anim, setAnim] = useState<Anim | null>(null), input = useRef<HTMLInputElement>(null), raf = useRef(0)
   const mood = useMood()
@@ -62,16 +64,16 @@ export function Today() {
   }
   const clear = () => { setAmt(''); setNote(''); setRead(null); setEdit(null); setMoveTo('') }
   function fillFrom(i: Spend) { setEdit(i.id); setMoveTo(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setRead(null); input.current?.focus() }
-  const log = (c: Cat, av = a, nv = noteText) => {
+  const log = (c: Cat, av = a, nv = noteText, k?: string) => {
     if (!av) return input.current?.focus()
     if (editId) {
       // A new date may belong to another month, so the purchase moves between months.
       const id = editId, old = structuredClone(p.sp.find(i => i.id === id)!), to = isDate(moveTo) && moveTo <= s.today && monthOf(b, moveTo) ? moveTo : day, k = monthOf(b, to)!.start
-      change((q, d) => { const i = q.sp.find(i => i.id === id); if (!i) return; Object.assign(i, { a: av, c, n: nv, d: to }); if (k !== q.start) { q.sp = q.sp.filter(x => x !== i); d.periods[k]?.sp.push(i) } }, t('tChanged'),
+      change((q, d) => { const i = q.sp.find(i => i.id === id); if (!i) return; Object.assign(i, { a: av, c, n: nv, d: to, k }); if (k !== q.start) { q.sp = q.sp.filter(x => x !== i); d.periods[k]?.sp.push(i) } }, t('tChanged'),
         (q, d) => { for (const z of Object.values(d.periods)) z.sp = z.sp.filter(i => i.id !== id); q.sp.push(old) })
       if (to !== day) go(to)
     }
-    else { const sp: Spend = { id: uid(), d: day, a: av, c, n: nv, by: me().id }; change(q => void q.sp.push(sp), t('tLogged', { a: m(av) }), q => { q.sp = q.sp.filter(i => i.id !== sp.id) }, true) }
+    else { const sp: Spend = { id: uid(), d: day, a: av, c, n: nv, by: me().id, ...(k ? { k } : {}) }; change(q => void q.sp.push(sp), t('tLogged', { a: m(av) }), q => { q.sp = q.sp.filter(i => i.id !== sp.id) }, true) }
     clear()
   }
   // Typing fills the amount and the wool right away. Enter then moves to the suggested wool, which saves it.
@@ -110,7 +112,7 @@ export function Today() {
         </div>
         {editId && <label className="onday">{t('onDay')}<input id="spd" type="date" min={sorted(b).at(-1)?.from} max={s.today} value={moveTo} onChange={e => setMoveTo(e.target.value)} /></label>}
         <p className="soft small" aria-live="polite">{hint ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('tapWool')}</p>
-        <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>
+        <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}{plus && liveWools().map(w => <button key={w.id} data-k={w.id} onClick={() => log(w.base, a, noteText, w.id)}><Ball c={w.color} /><span className="wname">{w.n}</span></button>)}</div>
         {a > 0 && !editId && isToday && <button className="text" id="notyet" onClick={() => { letWait(noteText, a, hint ?? guessCat(noteText)); clear() }}>{t('xNotYet')}</button>}
         <div className="row">{!x.closed && <button id="fin" className="line" title={t('finishHint')} onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{t(x.spent ? 'finish' : isToday ? 'finishFree' : 'finishFreeThat')}</button>}
           {x.over && x.closed && !x.mended && C.needles > 0 && <button id="mend" className="pri" onClick={() => change(q => { if (!q.mend.includes(day)) q.mend.push(day) }, t('tMended'), q => { q.mend = q.mend.filter(d => d !== day) })}>{t('mend')}</button>}</div>

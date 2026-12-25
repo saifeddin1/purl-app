@@ -138,3 +138,32 @@ test('a month under way is compared with the same days of the month before', () 
   assert.deepEqual(W.monthSums(b.periods['2026-11-01'], '2026-12-05'), { in: 1020, out: 440, saved: 50, spent: 140 })
   assert.equal(W.vsLast(b, b.periods['2026-11-01'], '2026-12-05'), null)
 })
+
+test('a goal says where it is heading at the pace of the last 90 days', () => {
+  const g = { id: 'g', n: 'Bike', target: 400, c: 'fun' as const, by: '2027-01-24', adds: [{ id: 'a', d: '2026-11-01', a: 90 }, { id: 'b', d: '2026-12-01', a: 90 }] }
+  const r = W.goalPace(g, '2026-12-25')! // 220 left at 2 a day
+  assert.deepEqual(r, { finish: '2027-04-14', week: 51.333, late: true })
+  assert.equal(W.goalPace({ ...g, adds: [g.adds[0]] }, '2026-12-25')!.finish, null)
+})
+
+test('the longer view needs enough months, and finds what comes back', () => {
+  const b = L.newBook(), mk = (m: number, sp: [string, number, string][]) => { const start = `2026-${String(m).padStart(2, '0')}-01`, end = `2026-${String(m).padStart(2, '0')}-28`; b.periods[start] = { start, end, from: start, income: 900, bills: [], save: 0, already: 0, done: [], mend: [], paid: [], pics: {}, sp: sp.map(([n, a, c], i) => ({ id: start + i, d: start, a, c: c as L.Cat, n })) } }
+  for (let m = 1; m <= 5; m++) mk(m, [['Netflix', 30, 'fun'], ['Groceries', 100, 'food']])
+  assert.equal(W.quarterTrend(b, '2026-06-15'), null)
+  mk(6, [['Netflix', 30, 'fun'], ['Groceries', 160, 'food']]); mk(7, [['Netflix', 31, 'fun'], ['Groceries', 160, 'food']])
+  const q = W.quarterTrend(b, '2026-08-15')!
+  assert.deepEqual(q.moves.map(x => [x.k, x.diff]), [['food', 120]])
+  assert.deepEqual(W.comesBack(b, '2026-08-15').map(x => [x.n, x.months, x.steady]), [['Groceries', 6, false], ['Netflix', 6, true]].sort((x, y) => (x[0] === 'Groceries' ? -1 : 1)))
+  assert.equal(W.yearView(b, '2026-08-15')!.months, 7)
+})
+
+test('what if: plain arithmetic, twelve months ahead, never touching the real plan', () => {
+  const b = L.newBook(), mk = (start: string, end: string, sp: number) => ({ start, end, from: start, income: 1000, bills: [{ id: 'r', n: 'Rent', a: 400, due: 1 }], save: 100, already: 0, sp: sp ? [{ id: start, d: start, a: sp, c: 'food' as const }] : [], done: [], mend: [], paid: [], pics: {} })
+  b.periods['2026-11-01'] = mk('2026-11-01', '2026-11-30', 300); b.periods['2026-12-01'] = mk('2026-12-01', '2026-12-31', 0)
+  const debts = [{ id: 'd', n: 'Shop', a: 120, part: 40, c: 'food' as const, paid: [] }], before = JSON.stringify(b)
+  const now = W.whatIf(b, debts, '2026-12-10', W.NO_CHANGE)!
+  assert.deepEqual([now.saved, now.debtFree, now.months[0].left, now.months[3].left], [1200, 3, 160, 200])
+  const fast = W.whatIf(b, debts, '2026-12-10', { ...W.NO_CHANGE, debt: 40, save: 50 })!
+  assert.deepEqual([fast.saved, fast.debtFree], [1800, 2])
+  assert.equal(JSON.stringify(b), before)
+})

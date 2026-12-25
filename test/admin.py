@@ -44,6 +44,30 @@ ok('a bad date is refused',c('s','POST',f'/admin/users/{ida}/plus',{'until':'soo
 c('s','POST',f'/admin/users/{ida}/plus',{'until':'2099-01-01'});me_=c('a','GET','/me')[1]['user'];ok('giving Plus answers the request',me_['plus']=='2099-01-01' and me_['ask'] is None)
 ok('giving Plus is written down',c('s','GET','/admin')[1]['audit'][0]['what']=='Gave Plus until 2099-01-01')
 c('s','POST',f'/admin/users/{ida}/plus',{'until':''});ok('Plus can be taken back',c('a','GET','/me')[1]['user']['plus']=='')
+bk=c('a','GET','/me')[1]['books'][0];bk['data']['wools']=[{'id':'w1','n':'Kids','color':'#e2456f','base':'other'}]
+ok('your own categories need Plus',c('a','PUT','/books/'+bk['id'],{'rev':bk['rev'],'data':bk['data']})[0]==402)
+c('s','POST',f'/admin/users/{ida}/plus',{'until':'2099-01-01'});ok('with Plus they save',c('a','PUT','/books/'+bk['id'],{'rev':bk['rev'],'data':bk['data']})[0]==200)
+c('s','POST',f'/admin/users/{ida}/plus',{'until':''});bk=c('a','GET','/me')[1]['books'][0];bk['data']['wools'][0]['n']='Children'
+ok('after Plus ends they are kept and can be renamed',c('a','PUT','/books/'+bk['id'],{'rev':bk['rev'],'data':bk['data']})[0]==200)
+bk['data']['wools'].append({'id':'w2','n':'Car','color':'#1e88a8','base':'move'});bk['rev']+=1
+ok('but no new ones without Plus',c('a','PUT','/books/'+bk['id'],{'rev':bk['rev'],'data':bk['data']})[0]==402)
+# more budgets and a shared household
+ok('a second budget needs Plus',c('a','POST','/books',{'name':'Trip'})[0]==402)
+c('s','POST',f'/admin/users/{ida}/plus',{'until':'2099-01-01'});nb=c('a','POST','/books',{'name':'Home'})[1]['id']
+ok('with Plus there are two budgets',len(c('a','GET','/me')[1]['books'])==2)
+code_=c('a','POST',f'/books/{nb}/invite',{})[1]['code'];ok('only the owner can invite',c('s','POST',f'/books/{nb}/invite',{})[0]==404)
+ok('a wrong code is refused',c('s','POST','/books/join',{'code':'NOPE'})[0]==404)
+ok('someone joins with the code',c('s','POST','/books/join',{'code':code_})[1]['id']==nb)
+hb=[x for x in c('s','GET','/me')[1]['books'] if x['id']==nb][0];ok('they join as a member, without the code',hb['role']=='member' and hb['code'] is None and len(hb['people'])==2)
+hb['data']['periods']['2026-01-01']={'start':'2026-01-01','end':'2026-01-31','from':'2026-01-01','income':900,'bills':[],'save':0,'already':0,'sp':[],'done':[],'mend':[],'paid':[],'pics':{}}
+st_=c('s','PUT','/books/'+nb,{'rev':hb['rev'],'data':hb['data']});ok('a member can start a month and log',st_[0]==200)
+hb=[x for x in c('s','GET','/me')[1]['books'] if x['id']==nb][0];hb['data']['periods']['2026-01-01']['income']=5000
+ok('but cannot change the plan',c('s','PUT','/books/'+nb,{'rev':hb['rev'],'data':hb['data']})[0]==403)
+c('a','DELETE',f'/books/{nb}/invite');ok('the code can be withdrawn',c('x','POST','/books/join',{'code':code_})[0] in (401,404))
+ok('the member leaves',c('s','POST',f'/books/{nb}/leave',{})[0]==200 and len([x for x in c('s','GET','/me')[1]['books'] if x['id']==nb])==0)
+ok('the last budget cannot be left',c('s','POST','/books/'+c('s','GET','/me')[1]['books'][0]['id']+'/leave',{})[0]==400)
+ok('the owner deletes it',c('a','POST',f'/books/{nb}/leave',{})[0]==200 and len(c('a','GET','/me')[1]['books'])==1)
+c('s','POST',f'/admin/users/{ida}/plus',{'until':''})
 # secret spending never leaves
 b=c('a','GET','/me')[1]['books'][0];today=time.strftime('%Y-%m-%d');b['data']['periods'][today]={'start':today,'end':today,'from':today,'income':1000,'bills':[],'save':0,'already':0,'sp':[{'id':'z','d':today,'a':98765.43,'c':'cafe','n':'SECRETNOTE'}],'done':[],'mend':[],'paid':[],'pics':{}};b['data']['v']='ORIGINAL'
 ok('Ana saves',c('a','PUT','/books/'+b['id'],{'rev':b['rev'],'data':b['data']})[0]==200)

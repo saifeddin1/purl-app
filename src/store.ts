@@ -8,7 +8,7 @@ import { leftNow, nextPeriod } from '../shared/lasting'
 import { landed, type Sent } from '../shared/sync'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string; plus: string; ask: { plan: string; at: number } | null }
-export interface BookInfo { id: string; name: string }
+export interface BookInfo { id: string; name: string; role: string; code: string | null; people: { id: string; name: string; role: string }[] }
 export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message) } }
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let r: Response
@@ -38,7 +38,7 @@ class Doc<T> {
         const x = e as ApiError
         if (x.status === 409) { const got = sent.find(z => landed(z, x.body)); if (got) this.queue.splice(0, got.n); sent = []; this.rev = x.body.rev; this.replay(x.body.data) }
         else if (x.status === 401) { this.queue = []; set({ user: null, ready: true }) }
-        else if (x.status === 404) { this.queue = []; this.saving = false; return void refresh() }
+        else if (x.status === 404 || x.status === 402) { this.queue = []; this.saving = false; return void refresh() } // gone, or needs Plus: take the server's copy
         else { sent.push({ rev: this.rev, json, n }); set({ offline: true }); await new Promise(r => setTimeout(r, 4000)) }
       }
     }
@@ -57,6 +57,8 @@ export const profile = () => prof.data
 export const bookId = () => (docs[prof.data.book] ? prof.data.book : Object.keys(docs)[0])
 export const book = () => docs[bookId()].data
 export const info = () => s.info.find(b => b.id === bookId())!
+/** Someone a budget is shared with logs purchases but leaves the plan to its owner. */
+export const canPlan = () => info()?.role !== 'member'
 export const allBooks = () => Object.entries(docs).map(([id, d]) => ({ id, book: d.data }))
 export const pending = () => !!prof && (prof.queue.length > 0 || Object.values(docs).some(d => d.queue.length > 0))
 
@@ -64,7 +66,7 @@ type Server = { user: User; banner: string; currencies: Currencies; profile: { r
 export function takeBooks(list: Server['books']) {
   const next: typeof docs = {}
   for (const b of list) { const o = docs[b.id]; if (o) { o.take(b.data, b.rev); next[b.id] = o } else next[b.id] = new Doc('/books/' + b.id, b.data, b.rev) }
-  docs = next; set({ info: list.map(({ id, name }) => ({ id, name })) })
+  docs = next; set({ info: list.map(({ id, name, role, code, people }) => ({ id, name, role, code, people })) })
 }
 export function enter(d: Server) {
   setCurrencies(d.currencies); prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, banner: d.banner, ready: true }); tidyUp()

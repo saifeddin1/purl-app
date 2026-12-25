@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { calc, level, stitches } from '../shared/logic'
-import { api, enter, profile, set, useApp } from './store'
+import { api, bookId, changeProfile, enter, profile, set, tidyUp, useApp } from './store'
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
 import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
@@ -12,7 +12,6 @@ import { Scarves } from './Scarves'
 import { Goals } from './Goals'
 import { Shop } from './Shop'
 import { GiftPage, Together, join } from './Together'
-import { Settings } from './Settings'
 import { Tour } from './Tour'
 import { CatArt } from './cat'
 import { meow } from './meow'
@@ -26,6 +25,8 @@ const TABS: [string, Key, ReactNode][] = [
   ['scarves', 'scarves', <path d="M7 3h10v18l-2.500-2-2.500 2-2.500-2L7 21zM7 9h10M7 14h10" />], ['goals', 'goals', <path d="M6 21V4l12 4-12 4" />], ['together', 'together', <path d="M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2.500 20q0-6 5.500-6t5.500 6M15 14q6.500-.5 6.500 6" />],
 ]
 const Admin = lazy(() => import('./Admin'))
+const Settings = lazy(() => import('./Settings').then(m => ({ default: m.Settings })))
+const Report = lazy(() => import('./Report').then(m => ({ default: m.Report })))
 export function App() {
   const s = useApp(), [page, arg] = useRoute()
   const l = s.ready ? lang() : 'en', look = s.user ? profile().look.bg : 'mist'
@@ -36,9 +37,9 @@ export function App() {
   useEffect(() => { if (inward) visit(first, true) }, [inward, first])
   if (!s.ready) return <div className="wait0">Purl{s.offline && <p>{t('e_offline')}</p>}</div>
   // Visitors see the landing page; links into the app, gifts and invites go to the account form.
-  const inside = TABS.some(x => x[0] === page) || page === 'shop' || page === 'settings' || page === 'admin', auth = inside || ['signup', 'login'].includes(page) || (['gift', 'join'].includes(page) && !!arg), landing = !s.user && !page, admin = s.user?.role === 'super'
+  const inside = TABS.some(x => x[0] === page) || page === 'shop' || page === 'settings' || page === 'admin' || page === 'report', auth = inside || ['signup', 'login'].includes(page) || (['gift', 'join'].includes(page) && !!arg), landing = !s.user && !page, admin = s.user?.role === 'super'
   const missing = !!page && (!isPage(location.pathname) || (page === 'admin' && !!s.user && !admin))
-  const body = missing ? <NotFound /> : landing ? <Landing /> : !s.user ? <Welcome key={['login', 'signup'].includes(page) ? 'account' : page} page={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'month' ? <Month /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Settings /> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
+  const body = missing ? <NotFound /> : landing ? <Landing /> : !s.user ? <Welcome key={['login', 'signup'].includes(page) ? 'account' : page} page={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'month' ? <Month /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Suspense fallback={null}><Settings /></Suspense> : page === 'report' ? <Suspense fallback={null}><Report /></Suspense> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
   const boss = admin && page === 'admin', here = missing || !auth ? '' : page
   return <>
     <header className="top"><div className="in"><a className="logo" href={s.user ? '/today' : '/'}>Purl</a>
@@ -48,6 +49,7 @@ export function App() {
         : <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}<ThemeSwitch /></div>}</div></header>
     {s.user && s.offline && <p className="offline" role="alert">{t('notSaved')}</p>}
     {s.user && s.banner && <p className="banner" role="status"><bdi>{s.banner}</bdi></p>}
+    {s.user && s.info.length > 1 && ['today', 'month', 'goals', 'scarves', 'report'].includes(here) && <BookBar />}
     <main>{boss ? <Suspense fallback={null}><Admin /></Suspense> : body}</main>
     {s.user && !missing && !profile().simple && <Tour page={page} />}
     <Toast />
@@ -69,6 +71,11 @@ function Welcome({ gift, invited, old, page }: { gift: string; invited: boolean;
   </div></div></>
 }
 function JoinPage({ code }: { code: string }) { const [err, setErr] = useState(''); return <div className="band"><div className="in narrow"><h1>{t('knitTogether')}</h1><p className="lead">{err || t('joinAsk')}</p>{!err && <button className="pri" id="dojoin" onClick={() => join(code).catch(e => setErr(errText(e)))}>{t('join')}</button>}</div></div> }
+/** With more than one budget, says which one is open and switches between them. */
+function BookBar() {
+  const s = useApp()
+  return <div className="bookbar"><select aria-label={t('books')} value={bookId()} onChange={e => { const id = e.target.value; changeProfile(p => { p.book = id }); tidyUp() }}>{s.info.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+}
 function NotFound() {
   const s = useApp(), [pet, setPet] = useState(false)
   useEffect(() => { if (!pet) return; const x = setTimeout(() => setPet(false), 3000); return () => clearTimeout(x) }, [pet])

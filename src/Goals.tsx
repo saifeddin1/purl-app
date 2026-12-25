@@ -1,8 +1,9 @@
 import { visit } from './route'
 import { useRef, useState } from 'react'
 import { CATS, COL, care, current, num, round, uid, type Cat, type Goal, type Period } from '../shared/logic'
-import { cushionOf, deposit, fromDays, goalPlan, openNote, partsOf, takeOut, undoMove, useCushion, usualPace } from '../shared/lasting'
-import { act, app, book, changeBook, changeProfile, profile, toast, useApp } from './store'
+import { cushionOf, deposit, fromDays, goalPace, goalPlan, openNote, partsOf, takeOut, undoMove, useCushion, usualPace } from '../shared/lasting'
+import { act, app, book, changeBook, changeProfile, me, profile, toast, useApp } from './store'
+import { hasPlus } from '../shared/plus'
 import { Basket, type Change } from './Extras'
 import { dShort, money, n2, sym, t, tn } from './i18n'
 import { Ask, AskForm, type AskProps } from './Ask'
@@ -63,6 +64,13 @@ function CushionCard({ p }: { p?: Period }) {
 }
 
 // ---------- one goal ----------
+/** Plus: what each week needs, where the goal is heading at your own pace, and a fairer date when that comes after the chosen one. */
+function AtPace({ g }: { g: Goal }) {
+  const s = useApp(), b = book(), x = goalPace(g, s.today); if (!x || (!x.week && !x.finish)) return null
+  return <div className="pace">{x.week > 0 && <p className="soft small">{t('perWeek', { a: money(x.week, b.cur) })}</p>}
+    {x.finish && <p className="small">{t('atPace', { d: dShort(x.finish) + (x.finish.slice(0, 4) !== s.today.slice(0, 4) ? ' ' + x.finish.slice(0, 4) : '') })}</p>}
+    {x.late && <button className="text" id="movedate" onClick={() => { const old = g.by, to = x.finish!; changeBook(d => { const z = d.goals.find(q => q.id === g.id); if (z) z.by = to }); toast(t('dateMoved', { d: dShort(to) }), () => changeBook(d => { const z = d.goals.find(q => q.id === g.id); if (z) z.by = old })) }}>{t('moveDate', { d: dShort(x.finish!) })}</button>}</div>
+}
 function GoalView({ g, p, onGone }: { g: Goal; p?: Period; onGone: () => void }) {
   const s = useApp(), b = book(), x = partsOf(g), m = (n: number) => money(n, b.cur), left = round(g.target - x.have), full = x.done === x.n, note = openNote(g), plan = goalPlan(g, s.today, b.payday), [ask, setAsk] = useState<AskProps | null>(null)
   const out = (v: number) => { const a = Math.min(v, x.have), id = uid(), k = p?.start ?? '', d = s.today; if (!a) return; act(q => void takeOut(q, k, d, a, g.id, id)); toast(t('tTaken', { a: m(a) }), () => changeBook(q => undoMove(q, k, id))) }
@@ -71,6 +79,7 @@ function GoalView({ g, p, onGone }: { g: Goal; p?: Period; onGone: () => void })
       <RowMenu title={nameOf(g)} acts={[{ label: t('takeOut'), run: () => setAsk({ title: t('takeOut'), button: t('takeOut'), go: out }) }, { label: t('deleteGoal'), danger: true, run: () => { onGone(); changeBook(d => { d.goals = d.goals.filter(z => z.id !== g.id) }); toast(t('goalGone'), () => changeBook(d => void d.goals.push(g))) } }]} /></div>
     <Parts n={x.n} done={x.done} c={COL[g.c]} />
     {plan && <p className="soft small">{planText(plan, g, b.cur)}</p>}
+    {!full && hasPlus(me().plus, s.today) && <AtPace g={g} />}
     {note && <section className="daynote"><small>{t(note.last && full ? 'noteLast' : 'noteDay1')}</small><p dir="auto">{note.text}</p></section>}
     {ask ? <><h3>{ask.title}</h3><AskForm {...ask} onClose={() => setAsk(null)} /><button className="text" onClick={() => setAsk(null)}>{t('back')}</button></> : full ? <p className="big">{t('goalDone')}</p> : <>{p?.tight && <p className="soft small">{t('resting')}</p>}<button className={p?.tight ? 'line wide' : 'pri wide'} id="knitpart" onClick={() => void put(x.next, g)}>{t('addPart', { a: m(x.next) })}</button><button className="text" onClick={() => setAsk({ title: t('otherAmount'), button: t('add'), go: a => put(Math.min(a, left), g) })}>{t('otherAmount')}</button></>}</>
 }
