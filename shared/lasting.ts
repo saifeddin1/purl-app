@@ -1,4 +1,4 @@
-import { addDays, daysBetween } from './dates'
+import { addDays, daysBetween, nextOnDay } from './dates'
 import { billsOf, bounds, calc, current, free, heldFor, round, sorted, uid, type Bill, type Book, type Cat, type Day, type Debt, type Goal, type Period } from './logic'
 
 const EPS = 1e-6, sum = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
@@ -177,4 +177,43 @@ export const partsOf = (g: Goal) => { const n = g.parts ?? 10, have = round(sum(
 export function openNote(g: Goal) {
   const l = (g.notes ?? []).filter(Boolean), { n, done } = partsOf(g), i = l.reduce((k, _, j) => (done >= Math.ceil((j + 1) * n / l.length) ? j : k), -1)
   return i < 0 ? null : { text: l[i], last: i === l.length - 1 }
+}
+/**
+ * What a goal with a date needs from each month that is left, counting the month under way.
+ * Months begin on payday, so a goal due just after the next payday spreads over two months.
+ */
+export function goalPlan(g: Goal, today: string, payday: number) {
+  const left = round(g.target - partsOf(g).have)
+  if (!g.by || left <= .005) return null
+  if (g.by < today) return { late: true, left, months: 0, each: left }
+  let months = 1; for (let d = nextOnDay(today, payday, true); d <= g.by; d = nextOnDay(d, payday, true)) months++
+  return { late: false, left, months, each: round(left / months) }
+}
+/**
+ * How many days buying something for `a` pushes back the goal that money has been going to lately.
+ * Says nothing without two deposits in the last 90 days, since there is no pace to measure yet.
+ */
+export function goalDelay(b: Book, a: number, today: string) {
+  const since = addDays(today, -90), recent = (g: Goal) => g.adds.filter(x => x.a > 0 && x.d > since && x.d <= today)
+  const g = b.goals.filter(g => partsOf(g).have < g.target - .005).map(g => ({ g, l: recent(g) })).sort((x, y) => sum(y.l) - sum(x.l))[0]
+  if (!g || g.l.length < 2 || !(a > 0)) return null
+  const days = Math.round(a / (sum(g.l) / 90))
+  return days >= 1 && days <= 365 ? { g: g.g, days } : null
+}
+
+// ---------- month by month ----------
+/** Money in, money out and money put aside in one month. Money carried over from the month before is not counted again. */
+export function monthSums(p: Period, today: string) {
+  const spent = round(sum(p.sp.filter(s => s.d <= today)))
+  return { in: round(p.income + sum((p.ins ?? []).filter(i => !isLeft(i.id)))), out: round(spent + billsOf(p) + p.already), saved: p.tight ? 0 : p.save, spent }
+}
+/**
+ * Spending this month against the month before. A month under way is compared with the same
+ * number of days of the month before, so half a month is never set against a whole one.
+ */
+export function vsLast(b: Book, p: Period, today: string) {
+  const prev = sorted(b).find(q => q.end < p.from); if (!prev) return null
+  const live = today <= p.end, n = live ? daysBetween(p.from, today) : Infinity
+  const was = round(sum(prev.sp.filter(s => daysBetween(prev.from, s.d) <= n))), now = monthSums(p, today).spent
+  return { prev, was, now, diff: round(now - was), live }
 }

@@ -1,22 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { COL, afford, billDate, calc, current, dueSoon, num, sorted, story, type Period, uid } from '../shared/logic'
+import { CATS, COL, afford, billDate, calc, current, dueSoon, num, round, sorted, story, type Cat, type Period, uid } from '../shared/logic'
 import { app, book, bookId, changeBook, toast, useApp } from './store'
-import { comma, dMonthYear, dShort, money, n2, sym, t } from './i18n'
+import { comma, dMonth, dMonthYear, dShort, money, n2, sym, t } from './i18n'
 import { Modal, RowMenu, Seg, Tip, Title } from './ui'
 import { Owe } from './Owe'
 import { nextMonth, removeIn } from './Lasting'
 import { BigDays, PullOut, Worth } from './Extras'
-import { ByDay } from './purchases'
+import { ByDay, Search } from './purchases'
 import { PlanForm } from './Plan'
 import { Ask, type AskProps } from './Ask'
-import { isLeft } from '../shared/lasting'
+import { isLeft, monthSums, vsLast } from '../shared/lasting'
 import { onRoute, visit } from './route'
 
 type View = 'spending' | 'bills' | 'owe' | 'insights'
 const VIEWS: View[] = ['spending', 'bills', 'owe', 'insights']
 const fromUrl = () => { const q = new URLSearchParams(location.search), v = q.get('v') as View; return { v: VIEWS.includes(v) ? v : 'spending' as View, m: q.get('m') } }
 export function Month() {
-  const s = useApp(), b = book(), cur = current(b, s.today), [at, setAt] = useState(fromUrl), [pull, setPull] = useState(false), [plan, setPlan] = useState(false)
+  const s = useApp(), b = book(), cur = current(b, s.today), [at, setAt] = useState(fromUrl), [pull, setPull] = useState(false), [plan, setPlan] = useState(false), [lim, setLim] = useState(false)
   // The Month tab can be tapped while already here, and back and forward move between views.
   useEffect(() => onRoute(() => setAt(fromUrl())), [])
   if (!cur) return <div className="page"><h1>{t('planTitle')}</h1><section className="panel"><PlanForm key={bookId()} /></section></div>
@@ -32,15 +32,37 @@ export function Month() {
       <dl className="totals"><div><dt>{t('spentSoFar')}</dt><dd dir="ltr">{m(spent)}</dd></div><div><dt>{t('leftLabel')}</dt><dd dir="ltr">{m(C.left)}</dd></div></dl>
     </section>
     <Seg label={t('month')} value={at.v} options={[['spending', t('spending')], ['bills', t('billsTab')], ['owe', t('owe')], ['insights', t('insights')]]} pick={v => go(v, p.start)} />
-    {at.v === 'spending' && <>{live && <Afford />}<section className="panel" id="every"><h2>{t('every')}</h2><ByDay p={p} key={p.start} /></section>{!!p.ins?.length && <CameIn p={p} />}</>}
+    {at.v === 'spending' && <>{live && <Afford />}<section className="panel" id="every"><h2>{t('every')}</h2>{Object.values(b.periods).some(q => q.sp.length) ? <Search><ByDay p={p} key={p.start} /></Search> : <ByDay p={p} key={p.start} />}</section>{!!p.ins?.length && <CameIn p={p} />}</>}
     {at.v === 'owe' && <Owe p={cur} />}
     {at.v === 'bills' && <><Bills p={p} edit={<button className="text" id="editplan" onClick={() => setPlan(true)}>{t('editPlan')}</button>} />{live && <BigDays p={cur} />}</>}
     {at.v === 'insights' && <>
-      <section className="panel"><h2>{t('where')}</h2>{cats.map(c => <div className="bar" key={c.c}><span>{t(c.c)}</span><span><i style={{ width: c.a / cats[0].a * 100 + '%', background: COL[c.c] }} /></span><b dir="ltr">{m(c.a)}</b></div>)}{!p.sp.length ? <a className="btn line" href="/today">{t('logIt')}</a> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}</section>
+      <ByMonth p={p} list={list} />
+      <section className="panel" id="where"><div className="row between nowrap"><Title tip={t('limitsHint')}>{t('where')}</Title><button className="text" id="limits" onClick={() => setLim(true)}>{t('limitsBtn')}</button></div>
+        {CATS.map(c => ({ c, a: cats.find(x => x.c === c)?.a ?? 0, l: b.limits?.[c] })).filter(x => x.a > 0 || x.l).sort((x, y) => y.a - x.a).map((x, _, all) => { const over = !!x.l && x.a > x.l + .005; return <div className="bar" key={x.c}><span>{t(x.c)}</span><span><i style={{ width: Math.min(100, x.a / (x.l || Math.max(...all.map(z => z.a), 1)) * 100) + '%', background: COL[x.c] }} /></span><b dir="ltr" className={over ? 'hot' : ''}>{x.l ? t('ofLimit', { a: m(x.a), b: m(x.l) }) : m(x.a)}</b></div> })}
+        {!p.sp.length ? <a className="btn line" href="/today">{t('logIt')}</a> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}</section>
       <Worth /></>}
     <PullOut p={p} open={pull} onClose={() => setPull(false)} />
+    <Modal open={lim} onClose={() => setLim(false)} title={t('limitsBtn')} tip={t('limitsHint')}>{lim && <Limits done={() => setLim(false)} />}</Modal>
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}>{plan && <PlanForm startKey={p.start} done={() => setPlan(false)} />}</Modal>
   </div>
+}
+
+/** Spending month by month, and this month set against the last at the same point. */
+function ByMonth({ p, list }: { p: Period; list: Period[] }) {
+  const s = useApp(), b = book(), m = (n: number) => money(n, b.cur), v = vsLast(b, p, s.today), x = monthSums(p, s.today)
+  const months = list.filter(q => q.start <= p.start).slice(-6).map(q => ({ q, a: monthSums(q, s.today).spent })), top = Math.max(...months.map(z => z.a), 1)
+  const name = (q: Period) => dMonth(+q.start.slice(8) > 15 ? q.end : q.start)
+  const line = !v ? null : Math.abs(v.diff) < Math.max(1, v.was * .03) ? t('vsSame') : t((v.diff < 0 ? 'vsLess' : 'vsMore') + (v.live ? '' : 'All'), { a: m(Math.abs(v.diff)) })
+  return <section className="panel" id="bymonth"><h2>{t('byMonth')}</h2>{line && <p>{line}</p>}
+    {months.length > 1 && months.map(({ q, a }) => <div className="bar" key={q.start}><span>{name(q)}</span><span><i style={{ width: a / top * 100 + '%', background: q.start === p.start ? 'var(--ink)' : 'var(--soft)' }} /></span><b dir="ltr">{m(a)}</b></div>)}
+    <dl className="sums"><div><dt>{t('moneyInL')}</dt><dd dir="ltr">{m(x.in)}</dd></div><div><dt>{t('moneyOutL')}</dt><dd dir="ltr">{m(x.out)}</dd></div>{x.saved > 0 && <div><dt>{t('savedL')}</dt><dd dir="ltr">{m(x.saved)}</dd></div>}</dl></section>
+}
+/** Optional limits per wool. An empty field means no limit. */
+function Limits({ done }: { done: () => void }) {
+  const b = book(), [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(CATS.map(c => [c, b.limits?.[c] ? String(b.limits[c]) : ''])))
+  return <form className="form" onSubmit={e => { e.preventDefault(); const l: Partial<Record<Cat, number>> = {}; for (const c of CATS) { const a = round(num(v[c])); if (a > 0) l[c] = a } changeBook(d => { if (Object.keys(l).length) d.limits = l; else delete d.limits }); toast(t('tLimits')); done() }}>
+    <div className="two eq">{CATS.map(c => <label key={c}>{t(c)} ({sym(b.cur)})<input id={'lim-' + c} inputMode="decimal" placeholder={t('noLimit')} value={v[c]} onChange={e => setV({ ...v, [c]: e.target.value })} /></label>)}</div>
+    <button className="pri wide">{t('saveBtn')}</button></form>
 }
 
 /** Money that came in, with a way to take a mistake back. */

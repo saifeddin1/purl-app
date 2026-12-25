@@ -40,7 +40,9 @@ export interface Debt { id: string; n: string; a: number; part: number; monthly?
 export interface Pin { id: string; n: string; a: number; c: Cat }
 export interface Book { cur: string; payday: number; periods: Record<string, Period>; goals: Goal[]; pins: Pin[]; basket?: Wish[]; days?: BigDay[]; asked?: string; cushion?: Cushion
   /** Freed by a finished debt, added to next month's savings. `to` is 'cushion' or a goal. */
-  freed?: { to: string; a: number }[] }
+  freed?: { to: string; a: number }[]
+  /** An optional most to spend on one wool in a month. */
+  limits?: Partial<Record<Cat, number>> }
 
 export interface Quest { id: string; kind: 'log' | 'free' | 'tidy' | 'cap' | 'close'; goal: number; cat?: Cat; pay: number }
 export interface Look { base: string; needle: string; fringe: string; bg: string }
@@ -55,6 +57,8 @@ export interface Profile {
   /** Pages whose walkthrough is done. Accounts from before the walkthrough have no list. */
   tour?: string[]
   debts?: Debt[]
+  /** Simple mode: just the budget, without the shop, quests, skeins, gifts or walkthrough. */
+  simple?: boolean
 }
 export const newBook = (cur = 'TND'): Book => ({ cur, payday: 1, periods: {}, goals: [], pins: [] })
 export const newProfile = (lang = 'en', tz = 'UTC'): Profile => ({

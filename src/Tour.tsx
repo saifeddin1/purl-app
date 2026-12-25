@@ -54,6 +54,7 @@ function Steps({ id }: { id: string }) {
     <div ref={card} id="tour" className="guide" role="dialog" aria-label={t('w_name')} tabIndex={-1} style={at ? { position: at.fixed ? 'fixed' : 'absolute', left: at.cx, top: at.cy } : { left: 12, top: scrollY + HEAD, visibility: 'hidden' }} onKeyDown={e => { if (e.key === 'Escape') skip() }}>
       <div className="guidecat"><CatArt mood={last ? 'happy' : 'idle'} scarf={null} /></div>
       <p aria-live="polite">{t(step[1])}</p>
+      {i === 0 && (id === 'plan' || id === 'today') && <button className="text" id="simple" onClick={() => { changeProfile(p => { p.simple = true; p.tour = [...new Set([...(p.tour ?? []), ...Object.keys(TOURS)])] }) }}>{t('justBudget')}</button>}
       <div className="row between"><button className="text" id="tourskip" onClick={skip}>{t('w_skip')}</button>
         <div className="row">{steps.length > 1 && <small>{t('w_of', { a: i + 1, b: steps.length })}</small>}{i > 0 && <button className="line" id="tourback" onClick={() => setI(i - 1)}>{t('w_back')}</button>}
           <button className="pri" id="tournext" onClick={() => (last ? finish(id === 'today' ? ['plan', id] : [id]) : setI(i + 1))}>{t(last ? 'w_done' : 'w_next')}</button></div></div>

@@ -15,11 +15,12 @@ import { Hero } from './Lasting'
 import { useWeekQuests } from './Quests'
 import { SpendRow, newestFirst, removeSpend } from './purchases'
 
+const monthOf = (b: Book, d: string) => Object.values(b.periods).find(q => q.from <= d && d <= q.end)
 const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d'); return isDate(d) ? d : null }
 type Read = { a: number; c: Cat; n: string } | null
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
-  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [read, setRead] = useState<Read>(null), [editId, setEdit] = useState<string | null>(null), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), [, hush] = useState(0)
+  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [read, setRead] = useState<Read>(null), [editId, setEdit] = useState<string | null>(null), [moveTo, setMoveTo] = useState(''), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), [, hush] = useState(0)
   const [anim, setAnim] = useState<Anim | null>(null), input = useRef<HTMLInputElement>(null), raf = useRef(0)
   const mood = useMood()
   useWeekQuests()
@@ -54,16 +55,22 @@ export function Today() {
     const y = C1.at[day], closed = q.done.length > p.done.length
     if (y.over && !y.mended && (y.spent > x.spent || !x.over || closed)) { set({ feel: 'sad' }); meow('upset') }
     else if (closed || q.mend.length > p.mend.length) { set({ feel: 'happy' }); meow('happy') }
-    toast(fresh ? t('tPicture', { p: t('p_' + fresh.id) }) : level(pr1) > lv ? t('tLevel', { l: t('l' + level(pr1)) }) : pr1.skeins > sk ? t('tSkein') : C1.needles > C.needles ? t('tNeedle') : st1 > st && st1 % 7 === 0 ? t('tStreak', { n: st1 }) : msg, undo && (() => changeBook(d => { const q = d.periods[key]; if (q) undo(q, d) })))
+    toast(pr1.simple ? msg : fresh ? t('tPicture', { p: t('p_' + fresh.id) }) : level(pr1) > lv ? t('tLevel', { l: t('l' + level(pr1)) }) : pr1.skeins > sk ? t('tSkein') : C1.needles > C.needles ? t('tNeedle') : st1 > st && st1 % 7 === 0 ? t('tStreak', { n: st1 }) : msg, undo && (() => changeBook(d => { const q = d.periods[key]; if (q) undo(q, d) })))
     if (matchMedia('(prefers-reduced-motion:reduce)').matches) return
     cancelAnimationFrame(raf.current); const t0 = performance.now(), step = (now: number) => { const v = (now - t0) / 800; if (v >= 1.12) return setAnim(null); setAnim({ d: day, was, t: Math.max(0, v) }); raf.current = requestAnimationFrame(step) }
     setAnim({ d: day, was, t: 0 }); raf.current = requestAnimationFrame(step)
   }
-  const clear = () => { setAmt(''); setNote(''); setRead(null); setEdit(null) }
-  function fillFrom(i: Spend) { setEdit(i.id); setAmt(String(i.a)); setNote(i.n ?? ''); setRead(null); input.current?.focus() }
+  const clear = () => { setAmt(''); setNote(''); setRead(null); setEdit(null); setMoveTo('') }
+  function fillFrom(i: Spend) { setEdit(i.id); setMoveTo(i.d); setAmt(String(i.a)); setNote(i.n ?? ''); setRead(null); input.current?.focus() }
   const log = (c: Cat, av = a, nv = noteText) => {
     if (!av) return input.current?.focus()
-    if (editId) { const id = editId, old = p.sp.find(i => i.id === id)!; change(q => { const i = q.sp.find(i => i.id === id); if (i) Object.assign(i, { a: av, c, n: nv, d: day }) }, t('tChanged'), q => { const i = q.sp.find(i => i.id === id); if (i) Object.assign(i, old) }) }
+    if (editId) {
+      // A new date may belong to another month, so the purchase moves between months.
+      const id = editId, old = structuredClone(p.sp.find(i => i.id === id)!), to = isDate(moveTo) && moveTo <= s.today && monthOf(b, moveTo) ? moveTo : day, k = monthOf(b, to)!.start
+      change((q, d) => { const i = q.sp.find(i => i.id === id); if (!i) return; Object.assign(i, { a: av, c, n: nv, d: to }); if (k !== q.start) { q.sp = q.sp.filter(x => x !== i); d.periods[k]?.sp.push(i) } }, t('tChanged'),
+        (q, d) => { for (const z of Object.values(d.periods)) z.sp = z.sp.filter(i => i.id !== id); q.sp.push(old) })
+      if (to !== day) go(to)
+    }
     else { const sp: Spend = { id: uid(), d: day, a: av, c, n: nv, by: me().id }; change(q => void q.sp.push(sp), t('tLogged', { a: m(av) }), q => { q.sp = q.sp.filter(i => i.id !== sp.id) }, true) }
     clear()
   }
@@ -101,6 +108,7 @@ export function Today() {
             <SayIt busy={busy} setBusy={setBusy} onText={(text, done) => { setAmt(''); sentence(text); if (done) finishRead(parseEntry(text)) }} onScan={e => { setAmt(e.a ? String(e.a) : ''); setRead(null); setNote(e.n); finishRead(e) }} /></div>
           <form onSubmit={e => { e.preventDefault(); if (note.trim() && !amt) finishRead(parseEntry(note)); else document.querySelector<HTMLElement>('.yarns button')?.focus() }}><input id="note" maxLength={80} autoComplete="off" enterKeyHint="next" aria-label={t('note')} placeholder={busy === 'mic' ? t('listening') : busy === 'ocr' ? t('scanning') : t('noteOr', { x: sayExample(b.cur, pr.lang) })} value={note} onChange={e => sentence(e.target.value)} /></form>
         </div>
+        {editId && <label className="onday">{t('onDay')}<input id="spd" type="date" min={sorted(b).at(-1)?.from} max={s.today} value={moveTo} onChange={e => setMoveTo(e.target.value)} /></label>}
         <p className="soft small" aria-live="polite">{hint ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('tapWool')}</p>
         <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>
         {a > 0 && !editId && isToday && <button className="text" id="notyet" onClick={() => { letWait(noteText, a, hint ?? guessCat(noteText)); clear() }}>{t('xNotYet')}</button>}

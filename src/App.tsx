@@ -42,14 +42,14 @@ export function App() {
   const boss = admin && page === 'admin', here = missing || !auth ? '' : page
   return <>
     <header className="top"><div className="in"><a className="logo" href={s.user ? '/today' : '/'}>Purl</a>
-      {s.user ? <><nav aria-label="Purl">{TABS.map(([k, n, d]) => <a key={k} href={'/' + k} aria-current={here === k ? 'page' : undefined}><i><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg></i><span>{t(n)}</span></a>)}</nav>
-        <div className="me">{s.user.role === 'super' && <a href="/admin" className="adminlink" aria-current={here === 'admin' ? 'page' : undefined}>Admin</a>}<a href="/shop" className="purse" aria-current={here === 'shop' ? 'page' : undefined} aria-label={`${stitches(profile())} ${t('stitchesL')}. ${t('shop')}`} title={t('level', { n: level(profile()) + 1 })}><Ball c="#25887b" /><b>{stitches(profile()).toLocaleString('en-US')}</b></a><a href="/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.500-4 4.500-6 8-6s6.500 2 8 6" /></svg></a></div></>
+      {s.user ? <><nav aria-label="Purl">{TABS.filter(x => !profile().simple || ['today', 'month', 'goals'].includes(x[0])).map(([k, n, d]) => <a key={k} href={'/' + k} aria-current={here === k ? 'page' : undefined}><i><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg></i><span>{t(n)}</span></a>)}</nav>
+        <div className="me">{s.user.role === 'super' && <a href="/admin" className="adminlink" aria-current={here === 'admin' ? 'page' : undefined}>Admin</a>}{!profile().simple && <a href="/shop" className="purse" aria-current={here === 'shop' ? 'page' : undefined} aria-label={`${stitches(profile())} ${t('stitchesL')}. ${t('shop')}`} title={t('level', { n: level(profile()) + 1 })}><Ball c="#25887b" /><b>{stitches(profile()).toLocaleString('en-US')}</b></a>}<a href="/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.500-4 4.500-6 8-6s6.500 2 8 6" /></svg></a></div></>
         : landing ? <div className="row"><ThemeSwitch /><a className="btn text" href="/login">{t('login')}</a><a className="btn pri wide-only" href="/signup">{t('l_cta')}</a></div>
         : <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}<ThemeSwitch /></div>}</div></header>
     {s.user && s.offline && <p className="offline" role="alert">{t('notSaved')}</p>}
     {s.user && s.banner && <p className="banner" role="status"><bdi>{s.banner}</bdi></p>}
     <main>{boss ? <Suspense fallback={null}><Admin /></Suspense> : body}</main>
-    {s.user && !missing && <Tour page={page} />}
+    {s.user && !missing && !profile().simple && <Tour page={page} />}
     <Toast />
   </>
 }

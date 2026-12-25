@@ -195,3 +195,6 @@ dialog .toast{top:calc(16px + env(safe-area-inset-top));bottom:auto}
 .quest>.tiprow small{flex-basis:100%}
 .last h2{margin-bottom:20px}.daynote p{text-align:start}
 label.tiprow>.inline{flex:1 0 100%}.admin .charts{margin-top:24px}.band .tiprow{margin-bottom:14px}.band .tiprow>:is(h2,h3){margin:0}
+.composer .onday{display:flex;align-items:center;gap:10px;margin:0}.composer .onday input{flex:1;max-width:200px}
+.sums{display:grid;gap:6px;margin:14px 0 0}.sums div{display:flex;justify-content:space-between;gap:12px}.sums dt{color:var(--soft)}.sums dd{margin:0;font-weight:700}#bymonth .bar{margin-top:4px}#where .tiprow{margin:0}
+#every #search{width:100%;margin-bottom:12px}

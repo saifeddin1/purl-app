@@ -112,3 +112,29 @@ test('money kept for a debt and not paid stays kept, and a plan that stops fitti
   assert.equal(W.nextPeriod(book(period({ done: all, save: 300, sp: [s(D, 10)] })), '2027-02-01', [debt({ monthly: true, a: 500, part: 100 })], nm), null)
   const t = W.nextPeriod(book(period({ done: all, sp: [s(D, 10)], bills: [{ id: 'r', n: 'Rent', a: 300, due: 1 }, { id: 'w', n: 'Phone', a: 50, due: 1, wait: true }] })), '2027-02-01', [], nm)!; assert.equal(t.tight, true)
 })
+
+test('a goal with a date says what each month left needs', () => {
+  const g = { id: 'g', n: 'Bag', target: 300, c: 'fun' as const, by: '2027-02-10', adds: [{ id: 'a', d: '2026-12-01', a: 60 }] }
+  assert.deepEqual(W.goalPlan(g, '2026-12-25', 1), { late: false, left: 240, months: 3, each: 80 }) // December, January, February
+  assert.deepEqual(W.goalPlan(g, '2026-12-25', 25), { late: false, left: 240, months: 2, each: 120 }) // from 25 Dec and from 25 Jan
+  assert.equal(W.goalPlan({ ...g, by: undefined }, '2026-12-25', 1), null)
+  assert.equal(W.goalPlan({ ...g, adds: [{ id: 'a', d: '2026-12-01', a: 300 }] }, '2026-12-25', 1), null)
+  assert.equal(W.goalPlan(g, '2027-03-01', 1)!.late, true)
+})
+
+test('a wish says how long it would push back the goal being saved for', () => {
+  const b = L.newBook()
+  b.goals = [{ id: 'g', n: 'Laptop', target: 900, c: 'other', adds: [{ id: 'a', d: '2026-11-01', a: 90 }, { id: 'b', d: '2026-12-01', a: 90 }] }]
+  assert.deepEqual(W.goalDelay(b, 30, '2026-12-25'), { g: b.goals[0], days: 15 }) // 180 in 90 days is 2 a day
+  b.goals[0].adds.pop(); assert.equal(W.goalDelay(b, 30, '2026-12-25'), null)
+})
+
+test('a month under way is compared with the same days of the month before', () => {
+  const b = L.newBook(), mk = (start: string, end: string, sp: [string, number][]) => ({ start, end, from: start, income: 1000, bills: [{ id: 'r', n: 'Rent', a: 300, due: 1 }], save: 50, already: 0, sp: sp.map(([d, a], i) => ({ id: start + i, d, a, c: 'food' as const })), done: [], mend: [], paid: [], pics: {}, ins: [{ id: 'left:x', d: start, a: 80 }, { id: 'gift', d: start, a: 20 }] })
+  b.periods['2026-11-01'] = mk('2026-11-01', '2026-11-30', [['2026-11-03', 40], ['2026-11-20', 100]])
+  b.periods['2026-12-01'] = mk('2026-12-01', '2026-12-31', [['2026-12-02', 25]])
+  const r = W.vsLast(b, b.periods['2026-12-01'], '2026-12-05')!
+  assert.deepEqual([r.was, r.now, r.diff, r.live], [40, 25, -15, true])
+  assert.deepEqual(W.monthSums(b.periods['2026-11-01'], '2026-12-05'), { in: 1020, out: 440, saved: 50, spent: 140 })
+  assert.equal(W.vsLast(b, b.periods['2026-11-01'], '2026-12-05'), null)
+})

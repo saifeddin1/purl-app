@@ -5,6 +5,7 @@ import { dMonth, setCurrencies } from './i18n'
 import type { Currencies } from '../shared/currency'
 import { choosePicture, current, safeDays, settle, showUp, slotOf, syncDays, type Book, type Profile } from '../shared/logic'
 import { leftNow, nextPeriod } from '../shared/lasting'
+import { landed, type Sent } from '../shared/sync'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string }
 export interface BookInfo { id: string; name: string }
@@ -29,15 +30,16 @@ class Doc<T> {
   async flush() {
     if (this.saving) return
     this.saving = true
+    let sent: Sent[] = [] // saves that may have landed though their answer was lost
     while (this.queue.length) {
-      const n = this.queue.length
-      try { const r = await api('PUT', this.path, { rev: this.rev, data: this.data }); this.rev = r.rev; this.queue.splice(0, n); set({ offline: false }) }
+      const n = this.queue.length, json = JSON.stringify(this.data)
+      try { const r = await api('PUT', this.path, { rev: this.rev, data: this.data }); this.rev = r.rev; this.queue.splice(0, n); sent = []; set({ offline: false }) }
       catch (e) {
         const x = e as ApiError
-        if (x.status === 409) { this.rev = x.body.rev; this.replay(x.body.data) }
+        if (x.status === 409) { const got = sent.find(z => landed(z, x.body)); if (got) this.queue.splice(0, got.n); sent = []; this.rev = x.body.rev; this.replay(x.body.data) }
         else if (x.status === 401) { this.queue = []; set({ user: null, ready: true }) }
         else if (x.status === 404) { this.queue = []; this.saving = false; return void refresh() }
-        else { set({ offline: true }); await new Promise(r => setTimeout(r, 4000)) }
+        else { sent.push({ rev: this.rev, json, n }); set({ offline: true }); await new Promise(r => setTimeout(r, 4000)) }
       }
     }
     this.saving = false; set({})

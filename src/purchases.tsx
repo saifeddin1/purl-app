@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { book } from './store'
 import { COL, type Period, type Spend } from '../shared/logic'
 import { changeBook, toast } from './store'
 import { dLong, dShort, n2, t } from './i18n'
@@ -17,6 +18,13 @@ export function SpendRow({ p, i, date, onEdit = editSpend, onRemove }: { p: Peri
   const name = i.n || t(i.c)
   return <li className="it"><button type="button" className="open" onClick={() => onEdit(i)}><i style={{ background: COL[i.c] }} /><span>{name}{(date || i.n) && <small>{date ? dShort(i.d) : t(i.c)}</small>}</span><b dir="ltr">{n2(i.a)}</b></button>
     <RowMenu title={name} acts={[{ label: t('edit'), run: () => onEdit(i) }, { label: t('remove'), run: () => (onRemove ? onRemove(i) : removeSpend(p.start, i)), danger: true }]} /></li>
+}
+/** Looks through every month by note, wool or date, newest first. With nothing typed it shows `children`. */
+export function Search({ children }: { children: ReactNode }) {
+  const b = book(), [q, setQ] = useState(''), [all, setAll] = useState(false), w = q.trim().toLowerCase()
+  const hits = !w ? [] : Object.values(b.periods).flatMap(p => p.sp.map(i => ({ p, i }))).filter(({ i }) => [i.n ?? '', t(i.c), i.d, dShort(i.d), dLong(i.d), n2(i.a)].some(x => x.toLowerCase().includes(w))).sort((x, y) => (x.i.d === y.i.d ? (y.i.id > x.i.id ? 1 : -1) : y.i.d > x.i.d ? 1 : -1))
+  return <><input id="search" type="search" autoComplete="off" aria-label={t('searchPh')} placeholder={t('searchPh')} value={q} onChange={e => { setQ(e.target.value); setAll(false) }} />
+    {!w ? children : (hits.length ? <><ul className="rows">{(all ? hits : hits.slice(0, 20)).map(({ p, i }) => <SpendRow key={i.id} p={p} i={i} date />)}</ul>{!all && hits.length > 20 && <button className="text" onClick={() => setAll(true)}>{t('showMore')}</button>}</> : <p className="soft">{t('nothingFound')}</p>)}</>
 }
 /** Every purchase of a month, under the day it was made. */
 export function ByDay({ p }: { p: Period }) {
