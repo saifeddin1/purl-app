@@ -112,3 +112,58 @@ test('money kept for a debt and not paid stays kept, and a plan that stops fitti
   assert.equal(W.nextPeriod(book(period({ done: all, save: 300, sp: [s(D, 10)] })), '2027-02-01', [debt({ monthly: true, a: 500, part: 100 })], nm), null)
   const t = W.nextPeriod(book(period({ done: all, sp: [s(D, 10)], bills: [{ id: 'r', n: 'Rent', a: 300, due: 1 }, { id: 'w', n: 'Phone', a: 50, due: 1, wait: true }] })), '2027-02-01', [], nm)!; assert.equal(t.tight, true)
 })
+
+test('a goal with a date says what each month left needs', () => {
+  const g = { id: 'g', n: 'Bag', target: 300, c: 'fun' as const, by: '2027-02-10', adds: [{ id: 'a', d: '2026-12-01', a: 60 }] }
+  assert.deepEqual(W.goalPlan(g, '2026-12-25', 1), { late: false, left: 240, months: 3, each: 80 }) // December, January, February
+  assert.deepEqual(W.goalPlan(g, '2026-12-25', 25), { late: false, left: 240, months: 2, each: 120 }) // from 25 Dec and from 25 Jan
+  assert.equal(W.goalPlan({ ...g, by: undefined }, '2026-12-25', 1), null)
+  assert.equal(W.goalPlan({ ...g, adds: [{ id: 'a', d: '2026-12-01', a: 300 }] }, '2026-12-25', 1), null)
+  assert.equal(W.goalPlan(g, '2027-03-01', 1)!.late, true)
+})
+
+test('a wish says how long it would push back the goal being saved for', () => {
+  const b = L.newBook()
+  b.goals = [{ id: 'g', n: 'Laptop', target: 900, c: 'other', adds: [{ id: 'a', d: '2026-11-01', a: 90 }, { id: 'b', d: '2026-12-01', a: 90 }] }]
+  assert.deepEqual(W.goalDelay(b, 30, '2026-12-25'), { g: b.goals[0], days: 15 }) // 180 in 90 days is 2 a day
+  b.goals[0].adds.pop(); assert.equal(W.goalDelay(b, 30, '2026-12-25'), null)
+})
+
+test('a month under way is compared with the same days of the month before', () => {
+  const b = L.newBook(), mk = (start: string, end: string, sp: [string, number][]) => ({ start, end, from: start, income: 1000, bills: [{ id: 'r', n: 'Rent', a: 300, due: 1 }], save: 50, already: 0, sp: sp.map(([d, a], i) => ({ id: start + i, d, a, c: 'food' as const })), done: [], mend: [], paid: [], pics: {}, ins: [{ id: 'left:x', d: start, a: 80 }, { id: 'gift', d: start, a: 20 }] })
+  b.periods['2026-11-01'] = mk('2026-11-01', '2026-11-30', [['2026-11-03', 40], ['2026-11-20', 100]])
+  b.periods['2026-12-01'] = mk('2026-12-01', '2026-12-31', [['2026-12-02', 25]])
+  const r = W.vsLast(b, b.periods['2026-12-01'], '2026-12-05')!
+  assert.deepEqual([r.was, r.now, r.diff, r.live], [40, 25, -15, true])
+  assert.deepEqual(W.monthSums(b.periods['2026-11-01'], '2026-12-05'), { in: 1020, out: 440, saved: 50, spent: 140 })
+  assert.equal(W.vsLast(b, b.periods['2026-11-01'], '2026-12-05'), null)
+})
+
+test('a goal says where it is heading at the pace of the last 90 days', () => {
+  const g = { id: 'g', n: 'Bike', target: 400, c: 'fun' as const, by: '2027-01-24', adds: [{ id: 'a', d: '2026-11-01', a: 90 }, { id: 'b', d: '2026-12-01', a: 90 }] }
+  const r = W.goalPace(g, '2026-12-25')! // 220 left at 2 a day
+  assert.deepEqual(r, { finish: '2027-04-14', week: 51.333, late: true })
+  assert.equal(W.goalPace({ ...g, adds: [g.adds[0]] }, '2026-12-25')!.finish, null)
+})
+
+test('the longer view needs enough months, and finds what comes back', () => {
+  const b = L.newBook(), mk = (m: number, sp: [string, number, string][]) => { const start = `2026-${String(m).padStart(2, '0')}-01`, end = `2026-${String(m).padStart(2, '0')}-28`; b.periods[start] = { start, end, from: start, income: 900, bills: [], save: 0, already: 0, done: [], mend: [], paid: [], pics: {}, sp: sp.map(([n, a, c], i) => ({ id: start + i, d: start, a, c: c as L.Cat, n })) } }
+  for (let m = 1; m <= 5; m++) mk(m, [['Netflix', 30, 'fun'], ['Groceries', 100, 'food']])
+  assert.equal(W.quarterTrend(b, '2026-06-15'), null)
+  mk(6, [['Netflix', 30, 'fun'], ['Groceries', 160, 'food']]); mk(7, [['Netflix', 31, 'fun'], ['Groceries', 160, 'food']])
+  const q = W.quarterTrend(b, '2026-08-15')!
+  assert.deepEqual(q.moves.map(x => [x.k, x.diff]), [['food', 120]])
+  assert.deepEqual(W.comesBack(b, '2026-08-15').map(x => [x.n, x.months, x.steady]), [['Groceries', 6, false], ['Netflix', 6, true]].sort((x, y) => (x[0] === 'Groceries' ? -1 : 1)))
+  assert.equal(W.yearView(b, '2026-08-15')!.months, 7)
+})
+
+test('what if: plain arithmetic, twelve months ahead, never touching the real plan', () => {
+  const b = L.newBook(), mk = (start: string, end: string, sp: number) => ({ start, end, from: start, income: 1000, bills: [{ id: 'r', n: 'Rent', a: 400, due: 1 }], save: 100, already: 0, sp: sp ? [{ id: start, d: start, a: sp, c: 'food' as const }] : [], done: [], mend: [], paid: [], pics: {} })
+  b.periods['2026-11-01'] = mk('2026-11-01', '2026-11-30', 300); b.periods['2026-12-01'] = mk('2026-12-01', '2026-12-31', 0)
+  const debts = [{ id: 'd', n: 'Shop', a: 120, part: 40, c: 'food' as const, paid: [] }], before = JSON.stringify(b)
+  const now = W.whatIf(b, debts, '2026-12-10', W.NO_CHANGE)!
+  assert.deepEqual([now.saved, now.debtFree, now.months[0].left, now.months[3].left], [1200, 3, 160, 200])
+  const fast = W.whatIf(b, debts, '2026-12-10', { ...W.NO_CHANGE, debt: 40, save: 50 })!
+  assert.deepEqual([fast.saved, fast.debtFree], [1800, 2])
+  assert.equal(JSON.stringify(b), before)
+})

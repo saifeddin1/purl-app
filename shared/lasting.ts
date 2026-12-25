@@ -1,5 +1,5 @@
-import { addDays, daysBetween } from './dates'
-import { billsOf, bounds, calc, current, free, heldFor, round, sorted, uid, type Bill, type Book, type Cat, type Day, type Debt, type Goal, type Period } from './logic'
+import { addDays, daysBetween, nextOnDay } from './dates'
+import { billsOf, bounds, calc, current, free, heldFor, round, sorted, uid, type Bill, type Book, type Cat, type Change, type Day, type Debt, type Goal, type Period } from './logic'
 
 const EPS = 1e-6, sum = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
 /** A friendly amount near `x`, such as 5, 20 or 60. */
@@ -177,4 +177,119 @@ export const partsOf = (g: Goal) => { const n = g.parts ?? 10, have = round(sum(
 export function openNote(g: Goal) {
   const l = (g.notes ?? []).filter(Boolean), { n, done } = partsOf(g), i = l.reduce((k, _, j) => (done >= Math.ceil((j + 1) * n / l.length) ? j : k), -1)
   return i < 0 ? null : { text: l[i], last: i === l.length - 1 }
+}
+/**
+ * What a goal with a date needs from each month that is left, counting the month under way.
+ * Months begin on payday, so a goal due just after the next payday spreads over two months.
+ */
+export function goalPlan(g: Goal, today: string, payday: number) {
+  const left = round(g.target - partsOf(g).have)
+  if (!g.by || left <= .005) return null
+  if (g.by < today) return { late: true, left, months: 0, each: left }
+  let months = 1; for (let d = nextOnDay(today, payday, true); d <= g.by; d = nextOnDay(d, payday, true)) months++
+  return { late: false, left, months, each: round(left / months) }
+}
+/**
+ * How many days buying something for `a` pushes back the goal that money has been going to lately.
+ * Says nothing without two deposits in the last 90 days, since there is no pace to measure yet.
+ */
+export function goalDelay(b: Book, a: number, today: string) {
+  const since = addDays(today, -90), recent = (g: Goal) => g.adds.filter(x => x.a > 0 && x.d > since && x.d <= today)
+  const g = b.goals.filter(g => partsOf(g).have < g.target - .005).map(g => ({ g, l: recent(g) })).sort((x, y) => sum(y.l) - sum(x.l))[0]
+  if (!g || g.l.length < 2 || !(a > 0)) return null
+  const days = Math.round(a / (sum(g.l) / 90))
+  return days >= 1 && days <= 365 ? { g: g.g, days } : null
+}
+
+// ---------- month by month ----------
+/** Money in, money out and money put aside in one month. Money carried over from the month before is not counted again. */
+export function monthSums(p: Period, today: string) {
+  const spent = round(sum(p.sp.filter(s => s.d <= today)))
+  return { in: round(p.income + sum((p.ins ?? []).filter(i => !isLeft(i.id)))), out: round(spent + billsOf(p) + p.already), saved: p.tight ? 0 : p.save, spent }
+}
+/**
+ * Spending this month against the month before. A month under way is compared with the same
+ * number of days of the month before, so half a month is never set against a whole one.
+ */
+export function vsLast(b: Book, p: Period, today: string) {
+  const prev = sorted(b).find(q => q.end < p.from); if (!prev) return null
+  const live = today <= p.end, n = live ? daysBetween(p.from, today) : Infinity
+  const was = round(sum(prev.sp.filter(s => daysBetween(prev.from, s.d) <= n))), now = monthSums(p, today).spent
+  return { prev, was, now, diff: round(now - was), live }
+}
+/**
+ * Where a goal is heading at the pace money has gone into it over the last 90 days (Plus).
+ * Needs two deposits in that time. `week` is what each week until the date would need.
+ */
+export function goalPace(g: Goal, today: string) {
+  const left = round(g.target - partsOf(g).have); if (left <= .005) return null
+  const since = addDays(today, -90), l = g.adds.filter(x => x.a > 0 && x.d > since && x.d <= today), perDay = sum(l) / 90
+  const finish = l.length >= 2 && perDay > 0 ? addDays(today, Math.ceil(left / perDay)) : null
+  const weeks = g.by && g.by > today ? Math.max(1, daysBetween(today, g.by) / 7) : 0
+  return { finish, week: weeks ? round(left / weeks) : 0, late: !!(finish && g.by && finish > g.by) }
+}
+
+// ---------- the longer view (Plus) ----------
+const done_ = (b: Book, today: string) => sorted(b).filter(q => q.end < today).reverse() // finished months, oldest first
+const keyOf = (s: { c: Cat; k?: string }) => s.k ?? s.c
+/** Spending by wool over some months. */
+export function spanSums(l: Period[]) {
+  const by: Record<string, number> = {}; let all = 0
+  for (const p of l) for (const s of p.sp) { by[keyOf(s)] = round((by[keyOf(s)] ?? 0) + s.a); all += s.a }
+  return { all: round(all), by, months: l.length }
+}
+/**
+ * The last three finished months against the three before, wool by wool. Needs six finished months,
+ * and leaves out small changes, so a thin history never says something it can't back up.
+ */
+export function quarterTrend(b: Book, today: string) {
+  const l = done_(b, today); if (l.length < 6) return null
+  const now = spanSums(l.slice(-3)), was = spanSums(l.slice(-6, -3))
+  const keys = [...new Set([...Object.keys(now.by), ...Object.keys(was.by)])]
+  const moves = keys.map(k => ({ k, now: now.by[k] ?? 0, was: was.by[k] ?? 0 })).map(x => ({ ...x, diff: round(x.now - x.was) })).filter(x => Math.abs(x.diff) >= Math.max(10, x.was * .1)).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff))
+  return { now, was, moves, from: l.at(-3)!.start, to: l.at(-1)!.end, wasFrom: l.at(-6)!.start, wasTo: l.at(-4)!.end }
+}
+/** The last twelve finished months: the total, the monthly average and the dearest month. */
+export function yearView(b: Book, today: string) {
+  const l = done_(b, today).slice(-12); if (l.length < 3) return null
+  const months = l.map(p => ({ p, a: round(sum(p.sp)) })), s = spanSums(l)
+  return { ...s, each: months, avg: round(s.all / l.length), top: months.reduce((x, y) => (y.a > x.a ? y : x)), from: l[0].start, to: l.at(-1)!.end }
+}
+/**
+ * Purchases that come back: the same note in at least three of the last six months, at much the same price.
+ * These are often subscriptions or habits worth a look.
+ */
+export function comesBack(b: Book, today: string) {
+  const l = sorted(b).filter(q => q.from <= today).slice(0, 6), g = new Map<string, { n: string; c: Cat; k?: string; months: Set<string>; a: number[]; items: { d: string; a: number }[] }>()
+  for (const p of l) for (const s of p.sp) {
+    const n = (s.n ?? '').trim(); if (!n) continue
+    const key = n.toLowerCase(), x = g.get(key) ?? { n, c: s.c, k: s.k, months: new Set(), a: [], items: [] }
+    x.months.add(p.start); x.a.push(s.a); x.items.push({ d: s.d, a: s.a }); g.set(key, x)
+  }
+  return [...g.values()].filter(x => x.months.size >= 3).map(x => {
+    const a = [...x.a].sort((p, q) => p - q), mid = a[Math.floor(a.length / 2)], steady = a.every(v => Math.abs(v - mid) <= Math.max(1, mid * .2))
+    return { n: x.n, c: x.c, k: x.k, months: x.months.size, perMonth: round(sum(x.items) / x.months.size), steady, items: x.items.sort((p, q) => (p.d < q.d ? 1 : -1)) }
+  }).filter(x => x.steady || x.items.length <= x.months * 2).sort((p, q) => q.perMonth - p.perMonth).slice(0, 8)
+}
+
+// ---------- what if (Plus) ----------
+export const NO_CHANGE: Change = { income: 0, bills: 0, spend: 0, save: 0, debt: 0 }
+/**
+ * Twelve months ahead from the plan as it is, with some changes tried on top. Everything is plain
+ * arithmetic: no interest, no growth, and spending is the average of the last three finished months.
+ * `spend` is a change in percent. `debt` is extra paid towards debts each month, oldest first.
+ */
+export function whatIf(b: Book, debts: Debt[], today: string, ch: Change) {
+  const p = current(b, today); if (!p) return null
+  const done = sorted(b).filter(q => q.end < today).slice(0, 3), usual = done.length ? sum(done.flatMap(q => q.sp)) / done.length : Math.max(0, free(p))
+  const income = p.income + ch.income, bills = billsOf(p) + ch.bills, spend = usual * (1 + ch.spend / 100), save = Math.max(0, p.save + ch.save)
+  let owed = debts.map(d => ({ left: oweLeft(d), part: d.part })).filter(d => d.left > 0), saved = 0, debtFree: number | null = owed.length ? null : 0
+  const months = Array.from({ length: 12 }, (_, i) => {
+    let pay = 0, extra = ch.debt
+    for (const d of owed) { const a = Math.min(d.left, d.part + extra); extra = Math.max(0, extra - (a - Math.min(d.left, d.part))); d.left = round(d.left - a); pay += a }
+    owed = owed.filter(d => d.left > .005); if (debtFree === null && !owed.length) debtFree = i + 1
+    saved += save
+    return { left: round(income - bills - spend - save - pay), saved: round(saved), owed: round(sum(owed.map(d => ({ a: d.left })))) }
+  })
+  return { months, saved: round(saved), left: round(months.reduce((s, m) => s + m.left, 0) / 12), debtFree, spend: round(spend) }
 }

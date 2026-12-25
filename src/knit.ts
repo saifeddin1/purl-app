@@ -1,6 +1,7 @@
-import { COL, calc, slotOf, type Calc, type Cat, type Day, type Look, type Period } from '../shared/logic'
+import { COL, calc, slotOf, type Calc, type Day, type Look, type Period } from '../shared/logic'
 import { ITEMS } from '../shared/logic'
 import { isDark as dark } from './theme'
+import { wool } from './wools'
 import { pattern } from '../shared/patterns'
 
 export const CREAM = '#fff8ef', GOLD = '#ffd34d'
@@ -44,7 +45,7 @@ export function cells(p: Period, x: Day, base: string, plain = false): string[] 
   const fill: string[] = [], out: string[] = [], gold = p.gold?.includes(x.d)
   if (x.spent > 0) {
     const n = x.over ? 81 : Math.max(3, Math.min(81, Math.round(81 * x.spent / x.allow))); let acc = 0
-    for (const i of x.items) { acc += i.a; const to = Math.round(n * acc / x.spent); while (fill.length < to) fill.push(COL[i.c as Cat] ?? COL.other) }
+    for (const i of x.items) { acc += i.a; const to = Math.round(n * acc / x.spent); while (fill.length < to) fill.push(wool(i).color) }
   }
   for (let c = 0; c < 27; c++) for (let r = 0; r < 3; r++) out.push(x.show && !plain && lit(p, x.d, r, c) ? (x.mended ? GOLD : CREAM) : gold && r === 1 && c % 2 === 0 ? GOLD : fill[c * 3 + r] ?? base)
   return out

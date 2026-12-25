@@ -1,9 +1,9 @@
 import { visit } from './route'
 import { useRef, useState } from 'react'
-import { daysBetween } from '../shared/dates'
 import { CATS, COL, care, current, num, round, uid, type Cat, type Goal, type Period } from '../shared/logic'
-import { cushionOf, deposit, fromDays, openNote, partsOf, takeOut, undoMove, useCushion, usualPace } from '../shared/lasting'
-import { act, app, book, changeBook, changeProfile, profile, toast, useApp } from './store'
+import { cushionOf, deposit, fromDays, goalPace, goalPlan, openNote, partsOf, takeOut, undoMove, useCushion, usualPace } from '../shared/lasting'
+import { act, app, book, changeBook, changeProfile, me, profile, toast, useApp } from './store'
+import { hasPlus } from '../shared/plus'
 import { Basket, type Change } from './Extras'
 import { dShort, money, n2, sym, t, tn } from './i18n'
 import { Ask, AskForm, type AskProps } from './Ask'
@@ -12,6 +12,8 @@ import { canSpare } from './Lasting'
 import { knitPhoto, paintGoal } from './pix'
 import { Knit, Modal, RowMenu, Seg, Tip } from './ui'
 
+/** A plan is never money saved, so it is said as a sentence and never drawn on the parts. */
+const planText = (p: NonNullable<ReturnType<typeof goalPlan>>, g: Goal, cur: string) => (p.late ? t('goalLate', { a: money(p.left, cur) }) : t('perMonth', { a: money(p.each, cur), d: dShort(g.by!) }))
 const nameOf = (g: Goal) => (g.who ? t('forWho', { w: g.who }) : g.n)
 const Parts = ({ n, done, c }: { n: number; done: number; c: string }) => <div className="parts" role="img" aria-label={t('partsDone', { a: done, n })}>{Array.from({ length: n }, (_, i) => <i key={i} style={i < done ? { background: c } : undefined} />)}</div>
 /** Puts money into a goal or the cushion, pays the small reward once a day, and says where the money came from. */
@@ -36,7 +38,7 @@ export function Goals() {
     <h1>{t('goals')}</h1>
     <CushionCard p={p} />
     {b.goals.map(g => { const x = partsOf(g), left = x.n - x.done, m = (n: number) => money(n, b.cur); return <button key={g.id} className="goalcard panel" onClick={() => setOpen(g.id)}><Art g={g} />
-      <span><b className="big">{nameOf(g)}</b>{g.who && <small>{g.n}</small>}<small>{left ? t('saved', { a: m(x.have), b: m(g.target) }) : t('goalDone')}</small>{left > 0 && <Parts n={x.n} done={x.done} c={COL[g.c]} />}</span><i className="go" aria-hidden="true">›</i></button> })}
+      <span><b className="big">{nameOf(g)}</b>{g.who && <small>{g.n}</small>}<small>{left ? t('saved', { a: m(x.have), b: m(g.target) }) : t('goalDone')}</small>{(() => { const pl = goalPlan(g, s.today, b.payday); return pl && <small>{planText(pl, g, b.cur)}</small> })()}{left > 0 && <Parts n={x.n} done={x.done} c={COL[g.c]} />}</span><i className="go" aria-hidden="true">›</i></button> })}
     <button className="line" id="addgoal" onClick={() => setShow(true)}>{t('newGoal')}</button>
     {p && <Basket change={change} />}
     <Modal open={show} onClose={close} title={t('newGoal')}><GoalForm preset={preset} done={id => { close(); setOpen(id) }} /></Modal>
@@ -62,14 +64,22 @@ function CushionCard({ p }: { p?: Period }) {
 }
 
 // ---------- one goal ----------
+/** Plus: what each week needs, where the goal is heading at your own pace, and a fairer date when that comes after the chosen one. */
+function AtPace({ g }: { g: Goal }) {
+  const s = useApp(), b = book(), x = goalPace(g, s.today); if (!x || (!x.week && !x.finish)) return null
+  return <div className="pace">{x.week > 0 && <p className="soft small">{t('perWeek', { a: money(x.week, b.cur) })}</p>}
+    {x.finish && <p className="small">{t('atPace', { d: dShort(x.finish) + (x.finish.slice(0, 4) !== s.today.slice(0, 4) ? ' ' + x.finish.slice(0, 4) : '') })}</p>}
+    {x.late && <button className="text" id="movedate" onClick={() => { const old = g.by, to = x.finish!; changeBook(d => { const z = d.goals.find(q => q.id === g.id); if (z) z.by = to }); toast(t('dateMoved', { d: dShort(to) }), () => changeBook(d => { const z = d.goals.find(q => q.id === g.id); if (z) z.by = old })) }}>{t('moveDate', { d: dShort(x.finish!) })}</button>}</div>
+}
 function GoalView({ g, p, onGone }: { g: Goal; p?: Period; onGone: () => void }) {
-  const s = useApp(), b = book(), x = partsOf(g), m = (n: number) => money(n, b.cur), left = round(g.target - x.have), full = x.done === x.n, note = openNote(g), days = g.by ? daysBetween(s.today, g.by) : 0, [ask, setAsk] = useState<AskProps | null>(null)
+  const s = useApp(), b = book(), x = partsOf(g), m = (n: number) => money(n, b.cur), left = round(g.target - x.have), full = x.done === x.n, note = openNote(g), plan = goalPlan(g, s.today, b.payday), [ask, setAsk] = useState<AskProps | null>(null)
   const out = (v: number) => { const a = Math.min(v, x.have), id = uid(), k = p?.start ?? '', d = s.today; if (!a) return; act(q => void takeOut(q, k, d, a, g.id, id)); toast(t('tTaken', { a: m(a) }), () => changeBook(q => undoMove(q, k, id))) }
   return <><Art g={g} label={`${nameOf(g)}: ${t('partsDone', { a: x.done, n: x.n })}`} />
     <div className="row between nowrap"><div>{g.who && <p>{g.n}</p>}<b aria-live="polite">{t('saved', { a: m(x.have), b: m(g.target) })}</b></div>
       <RowMenu title={nameOf(g)} acts={[{ label: t('takeOut'), run: () => setAsk({ title: t('takeOut'), button: t('takeOut'), go: out }) }, { label: t('deleteGoal'), danger: true, run: () => { onGone(); changeBook(d => { d.goals = d.goals.filter(z => z.id !== g.id) }); toast(t('goalGone'), () => changeBook(d => void d.goals.push(g))) } }]} /></div>
     <Parts n={x.n} done={x.done} c={COL[g.c]} />
-    {!full && g.by && <p className="soft small">{days <= 0 ? t('goalLate', { a: m(left) }) : t('perMonth', { a: m(left / Math.max(1, days / 30.4)), d: dShort(g.by) })}</p>}
+    {plan && <p className="soft small">{planText(plan, g, b.cur)}</p>}
+    {!full && hasPlus(me().plus, s.today) && <AtPace g={g} />}
     {note && <section className="daynote"><small>{t(note.last && full ? 'noteLast' : 'noteDay1')}</small><p dir="auto">{note.text}</p></section>}
     {ask ? <><h3>{ask.title}</h3><AskForm {...ask} onClose={() => setAsk(null)} /><button className="text" onClick={() => setAsk(null)}>{t('back')}</button></> : full ? <p className="big">{t('goalDone')}</p> : <>{p?.tight && <p className="soft small">{t('resting')}</p>}<button className={p?.tight ? 'line wide' : 'pri wide'} id="knitpart" onClick={() => void put(x.next, g)}>{t('addPart', { a: m(x.next) })}</button><button className="text" onClick={() => setAsk({ title: t('otherAmount'), button: t('add'), go: a => put(Math.min(a, left), g) })}>{t('otherAmount')}</button></>}</>
 }

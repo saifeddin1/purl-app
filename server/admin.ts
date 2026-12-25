@@ -6,6 +6,7 @@ import { EMAIL, createUser, ensureSuper } from './users'
 import { stitches, streak, type Book, type Profile } from '../shared/logic'
 import { addDays, isDate, iso, range } from '../shared/dates'
 import { DEFAULT_CURRENCIES, checkCurrencies } from '../shared/currency'
+import { FOREVER } from '../shared/plus'
 
 // ---------- backups ----------
 const dir = file === ':memory:' ? '' : join(dirname(file), 'backups'), NAME = /^purl-\d{8}-\d{6}-(daily|manual|before|update)\.db$/
@@ -67,7 +68,7 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
     for (const b of all('SELECT m.user, b.data FROM books b JOIN members m ON m.book=b.id')) for (const p of Object.values((JSON.parse(b.data) as Book).periods)) { spends.set(b.user, (spends.get(b.user) ?? 0) + p.sp.length); for (const s of p.sp) bump(buys, s.d) }
     const visits = new Map<string, string[]>()
     for (const v of all('SELECT * FROM visits')) visits.set(v.user, [...(visits.get(v.user) ?? []), v.day])
-    const users = all('SELECT id,name,email,role,blocked,created,seen,profile,(SELECT COUNT(*) FROM sessions WHERE user=users.id AND expires>?) devices,(SELECT COUNT(*) FROM friends WHERE ok=1 AND (a=users.id OR b=users.id)) friends FROM users ORDER BY created DESC', Date.now()).map(({ profile, ...u }) => {
+    const users = all('SELECT id,name,email,role,blocked,created,seen,profile,plus_until,plus_ask,plus_asked,(SELECT COUNT(*) FROM sessions WHERE user=users.id AND expires>?) devices,(SELECT COUNT(*) FROM friends WHERE ok=1 AND (a=users.id OR b=users.id)) friends FROM users ORDER BY created DESC', Date.now()).map(({ profile, ...u }) => {
       const p: Profile = JSON.parse(profile), act = [...new Set([...p.active, ...(visits.get(u.id) ?? [])])].filter(d => d <= today).sort()
       bump(joined, u.created.slice(0, 10)); for (const d of act) bump(active, d)
       return { ...u, blocked: !!u.blocked, lang: p.lang, purchases: spends.get(u.id) ?? 0, active: act.length, last: act.at(-1) ?? null, streak: streak(p, today), stitches: stitches(p) }
@@ -102,6 +103,13 @@ export function adminRoutes({ app, me, confirm, Fail, text, orphans }: Tools) {
     if (!n || Math.abs(n) > 1e6 || now + n > 1e9) throw new Fail(400, 'stitches')
     const by = Math.max(n, -Math.max(0, now)); p.spent -= by
     run('UPDATE users SET profile=?, rev=rev+1 WHERE id=?', JSON.stringify(p), u.id); log(q, by < 0 ? `Took ${-by} stitches` : `Gave ${by} stitches`, u.email); r.json({ stitches: now + by })
+  })
+  // Plus is given by hand after the person has paid. Giving it answers their request.
+  app.post('/api/admin/users/:id/plus', (q, r) => {
+    const u = user(q), until = q.body?.until
+    if (until !== '' && !isDate(until)) throw new Fail(400, 'date')
+    run("UPDATE users SET plus_until=?, plus_ask='', plus_asked=0 WHERE id=?", until, u.id)
+    log(q, until ? (until === FOREVER ? 'Gave Plus for life' : `Gave Plus until ${until}`) : 'Removed Plus', u.email); r.json({})
   })
   app.post('/api/admin/users/:id/logout', (q, r) => { const u = other(q); run('DELETE FROM sessions WHERE user=?', u.id); log(q, 'Logged out every device', u.email); r.json({}) })
   app.post('/api/admin/users/:id/delete', (q, r) => { confirm(q); const u = other(q); tx(() => { run('DELETE FROM users WHERE id=?', u.id); orphans() }); log(q, 'Deleted account', u.email); r.json({}) })

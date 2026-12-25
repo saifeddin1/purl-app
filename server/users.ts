@@ -10,7 +10,7 @@ export function createUser(email: string, name: string, pass: string, o: { lang?
   tx(() => {
     run('INSERT INTO users (id,email,name,pass,code,profile,role) VALUES (?,?,?,?,?,?,?)', id, email, name, h, code(), JSON.stringify(pr), o.role ?? '')
     run('INSERT INTO books (id,name,data) VALUES (?,?,?)', book, name, JSON.stringify(newBook(setting('currencies', DEFAULT_CURRENCIES).def)))
-    run('INSERT INTO members VALUES (?,?)', book, id)
+    run('INSERT INTO members (book,user) VALUES (?,?)', book, id)
   })
   return id
 }

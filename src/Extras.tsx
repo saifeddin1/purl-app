@@ -3,10 +3,11 @@ import { addDays } from '../shared/dates'
 import { feasts } from '../shared/patterns'
 import { COL, WAIT, askWorth, calc, endDay, guessCat, keptBy, letGo, newWish, num, planDay, pullOut, putAside, spare, story, syncDays, uid, waitingFor, warning, worth, type BigDay, type Book, type Cat, type Period, type Spend, type Wish } from '../shared/logic'
 import { paintScarf } from './knit'
-import { act, app, book, changeBook, profile, set, toast, useApp } from './store'
+import { act, app, book, canPlan, changeBook, profile, set, toast, useApp } from './store'
 import { dDay, dMonth, dShort, money, sym, t, tn } from './i18n'
-import { cushionOf, hardTime, isLeft, moneyIn, saveFromDays, undoMove, usualPace, wonBy } from '../shared/lasting'
+import { cushionOf, goalDelay, hardTime, isLeft, moneyIn, saveFromDays, undoMove, usualPace, wonBy } from '../shared/lasting'
 import { Ask } from './Ask'
+import { Tenths } from './charts'
 import { PlanForm } from './Plan'
 import { CatArt, type Mood } from './cat'
 import { meow } from './meow'
@@ -33,7 +34,7 @@ export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: 
   }}>{g.n}</button>)}<button className="text" onClick={() => setKept(null)}>{t('xKeepIt')}</button></>)
 
   const news = p.news?.[0], k0 = p.start, d0 = s.today, seen = () => changeBook(q => { const z = q.periods[k0]; if (z) z.news = z.news?.filter(x => x !== news) })
-  if (news === 'plan') return <>{card(t('newMonth', { m: dMonth(+k0.slice(8) > 15 ? p.end : k0) }), <><button className="line" onClick={() => setPlan(true)}>{t('editPlan')}</button><button className="line" onClick={seen}>{t('ok')}</button></>)}
+  if (news === 'plan') return <>{card(t('newMonth', { m: dMonth(+k0.slice(8) > 15 ? p.end : k0) }), <>{canPlan() && <button className="line" onClick={() => setPlan(true)}>{t('editPlan')}</button>}<button className="line" onClick={seen}>{t('ok')}</button></>)}
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}>{plan && <PlanForm startKey={k0} done={() => { setPlan(false); seen() }} />}</Modal></>
   if (news === 'count') return <>{card(t('leftAsk'), <><button className="line" onClick={() => setCount(true)}>{t('enterAmt')}</button><button className="line" onClick={seen}>{t('nothing')}</button></>)}
     <Ask ask={count ? { title: t('fromLast'), button: t('saveBtn'), go: a => { const id = uid(); changeBook(q => { const z = q.periods[k0]; if (z) moneyIn(z, d0, a, id) }); seen(); toast(t('tAdded', { a: m(a) })) } } : null} onClose={() => setCount(false)} /></>
@@ -63,7 +64,7 @@ export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: 
   const warn = warning(b, p, s.today), won = wonBy(b, s.today)
   if (warn?.kind === 'day' && !hushed('day')) return card(t('warnDay', { d: dDay(s.today), u: m(warn.usual), a: m(warn.allow) }), ok('day'))
   if (won && !hushed('won')) return card(tn('catWon', won.n, { c: t(won.c) }), ok('won'))
-  if (pr.skeins > 0 && !hushed('skein')) return card(t('skeinNudge'), <a className="btn pri" href="/shop">{t('toShop')}</a>, 'skein')
+  if (pr.skeins > 0 && !pr.simple && !hushed('skein')) return card(t('skeinNudge'), <a className="btn pri" href="/shop">{t('toShop')}</a>, 'skein')
   return <>{idle}</>
 }
 function WishButtons({ w, change, onKept, later, quiet }: { w: Wish; change: Change; quiet?: boolean; onKept?: (w: Wish | null) => void; later?: boolean }) {
@@ -77,12 +78,14 @@ function WishButtons({ w, change, onKept, later, quiet }: { w: Wish; change: Cha
 }
 
 // ---------- the waiting basket ----------
+/** What buying a wish would cost the goal being saved for, measured by how fast money goes into it. */
+const Delay = ({ a }: { a: number }) => { const d = goalDelay(book(), a, app().today); return d && <small>{tn('delayGoal', d.days, { g: d.g.who ? t('forWho', { w: d.g.who }) : d.g.n })}</small> }
 export const letWait = (n: string, a: number, c: Cat) => { const w = newWish(n, a, c, app().today); changeBook(d => { (d.basket ??= []).push(w) }); toast(t('tWaits', { d: dShort(w.ask) }), () => changeBook(d => { d.basket = d.basket?.filter(x => x.id !== w.id) })) }
 export function Basket({ change }: { change: Change }) {
   const s = useApp(), b = book(), [add, setAdd] = useState(false), [n, setN] = useState(''), [v, setV] = useState(''), a = num(v), l = waitingFor(b), kept = keptBy(b, s.today)
   return <section id="basket" className="panel"><Title tip={t('basketHint')}>{t('basket')}</Title>
     {kept.n > 0 && <p className="kept"><span className="num mid">{money(kept.a, b.cur)}</span>{t('keptYear')}</p>}
-    {l.map(w => <div className="wish" key={w.id}><span className="wool"><Ball c={COL[w.c]} /></span><span>{wishName(w)}<small>{w.ask <= s.today ? t('askNow') : t('askOn', { d: dShort(w.ask) })}</small></span><b>{money(w.a, b.cur)}</b><div className="row"><WishButtons w={w} change={change} quiet={w.ask > s.today} /></div></div>)}
+    {l.map(w => <div className="wish" key={w.id}><span className="wool"><Ball c={COL[w.c]} /></span><span>{wishName(w)}<small>{w.ask <= s.today ? t('askNow') : t('askOn', { d: dShort(w.ask) })}</small><Delay a={w.a} /></span><b>{money(w.a, b.cur)}</b><div className="row"><WishButtons w={w} change={change} quiet={w.ask > s.today} /></div></div>)}
     {!add ? <button className="line" id="addwish" onClick={() => setAdd(true)}>{t('addWish')}</button> : <form className="log" onSubmit={e => { e.preventDefault(); if (!a || !n.trim()) return; setAdd(false); letWait(n, a, guessCat(n)); setN(''); setV('') }}>
       <label>{t('tempting')}<input id="wishn" autoFocus maxLength={40} autoComplete="off" value={n} onChange={e => setN(e.target.value)} /></label><label>{t('price')}<input id="wisha" inputMode="decimal" placeholder="0" value={v} onChange={e => setV(e.target.value)} /></label>
       <button className="line" disabled={!a || !n.trim()}>{t('letWait')}</button></form>}</section>
@@ -94,7 +97,7 @@ export function Worth() {
   if (!top) return null // nothing to say until a few answers are in
   return <section id="worth" className="panel"><Title tip={t('worthSoon')}>{t('worthTitle')}</Title>
     <p className="big">{top.no / (top.yes + top.no) >= .25 ? t('worthTop', { n: top.no, m: top.yes + top.no, c: t(top.c) }) : t('worthGood')}</p><p className="dimt">{t('worthKey')}</p>
-      {w.cats.map(x => <div className="bar" key={x.c}><span>{t(x.c)}</span><span><i style={{ width: x.yes / (x.yes + x.no) * 100 + '%', background: COL[x.c] }} /></span><b>{t('worthOf', { n: x.yes, m: x.yes + x.no })}</b></div>)}
+      {w.cats.map(x => <div className="bar" key={x.c}><span>{t(x.c)}</span><Tenths v={x.yes / (x.yes + x.no)} color={COL[x.c]} /><b>{t('worthOf', { n: x.yes, m: x.yes + x.no })}</b></div>)}
       {w.lost > 0 && <p className="dimt">{t('worthLost', { a: money(w.lost, b.cur) })}</p>}</section>
 }
 

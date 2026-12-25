@@ -5,8 +5,10 @@ import { PATTERNS, STARTERS, seasonPatterns } from './patterns'
 export const CATS = ['food', 'cafe', 'move', 'home', 'fun', 'other'] as const
 export type Cat = (typeof CATS)[number]
 export const COL: Record<Cat, string> = { food: '#e2452f', cafe: '#94552f', move: '#d98a0c', home: '#25887b', fun: '#3f97d8', other: '#8860c8' }
-/** `w` is the answer to "was it worth it?": yes, no, or not sure. */
-export interface Spend { id: string; d: string; a: number; c: Cat; n?: string; by?: string; w?: 'y' | 'n' | '-' }
+/** `w` is the answer to "was it worth it?": yes, no, or not sure. `k` is one of the person's own wools; `c` is then that wool's base. */
+export interface Spend { id: string; d: string; a: number; c: Cat; n?: string; by?: string; w?: 'y' | 'n' | '-'; k?: string }
+/** A category of the person's own (Plus). It behaves like its base wool wherever only the six make sense: quests, the cat, "worth it". */
+export interface Wool { id: string; n: string; color: string; base: Cat; off?: boolean }
 /** `wait` is a bill put off until next month, `once` is one that came over from a month like that. */
 export interface Bill { id: string; n: string; a: number; due: number; wait?: boolean; once?: boolean }
 export interface Plan { income: number; bills: Bill[]; save: number; already: number }
@@ -40,7 +42,15 @@ export interface Debt { id: string; n: string; a: number; part: number; monthly?
 export interface Pin { id: string; n: string; a: number; c: Cat }
 export interface Book { cur: string; payday: number; periods: Record<string, Period>; goals: Goal[]; pins: Pin[]; basket?: Wish[]; days?: BigDay[]; asked?: string; cushion?: Cushion
   /** Freed by a finished debt, added to next month's savings. `to` is 'cushion' or a goal. */
-  freed?: { to: string; a: number }[] }
+  freed?: { to: string; a: number }[]
+  /** An optional most to spend on one wool in a month. */
+  limits?: Record<string, number>
+  /** The person's own wools. Removing one only hides it, so past purchases keep their name and colour. */
+  wools?: Wool[]
+  /** Saved what-if plans (Plus). They never touch the real plan or purchases. */
+  scenarios?: Scenario[] }
+export interface Change { income: number; bills: number; spend: number; save: number; debt: number }
+export interface Scenario { id: string; n: string; ch: Change }
 
 export interface Quest { id: string; kind: 'log' | 'free' | 'tidy' | 'cap' | 'close'; goal: number; cat?: Cat; pay: number }
 export interface Look { base: string; needle: string; fringe: string; bg: string }
@@ -55,6 +65,8 @@ export interface Profile {
   /** Pages whose walkthrough is done. Accounts from before the walkthrough have no list. */
   tour?: string[]
   debts?: Debt[]
+  /** Simple mode: just the budget, without the shop, quests, skeins, gifts or walkthrough. */
+  simple?: boolean
 }
 export const newBook = (cur = 'TND'): Book => ({ cur, payday: 1, periods: {}, goals: [], pins: [] })
 export const newProfile = (lang = 'en', tz = 'UTC'): Profile => ({

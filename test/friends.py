@@ -13,7 +13,7 @@ def ok(n,v):
 _,a=c('a','POST','/register',{'email':'a@example.com','name':'Ana','password':'wool-test-1'});_,b=c('b','POST','/register',{'email':'b@example.com','name':'Ben','password':'wool-test-2'})
 ha=a['books'][0]['id'];code=a['user']['code']
 ok('one budget each',len(a['books'])==len(b['books'])==1)
-for m,u in [('POST','/books'),('POST',f'/books/{ha}/invite'),('DELETE',f'/books/{ha}/invite'),('POST','/join'),('POST',f'/books/{ha}/leave')]:ok('gone: %s %s'%(m,u.replace(ha,'ID')),c('a',m,u,{'code':code,'name':'x'})[0]==404)
+for m,u,want in [('POST','/books',402),('POST',f'/books/{ha}/invite',402),('POST','/join',404),('POST',f'/books/{ha}/leave',400)]:ok('without Plus: %s %s'%(m,u.replace(ha,'ID')),c('a',m,u,{'code':code,'name':'x'})[0]==want)
 st,_=c('b','POST','/friends',{'code':code});_,fb=c('b','GET','/friends');_,fa=c('a','GET','/friends')
 ok('link makes both friends at once',st==200 and [x['name'] for x in fb]==['Ana'] and [x['name'] for x in fa]==['Ben'])
 ok('friends see only name and streaks',sorted(fb[0])==['id','name','streak','today','together'])

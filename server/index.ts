@@ -5,9 +5,10 @@ import { resolve } from 'node:path'
 import { all, checkPass, code, get, hashPass, run, setting, sha, token, tx } from './db'
 import { EMAIL, createUser, ensureSuper, forgetNote } from './users'
 import { adminRoutes, dailyBackup } from './admin'
-import { calc, current, streak, type Book, type Profile } from '../shared/logic'
+import { calc, current, newBook, streak, uid, type Book, type Profile } from '../shared/logic'
 import { iso } from '../shared/dates'
 import { PATTERNS } from '../shared/patterns'
+import { PLANS, hasPlus } from '../shared/plus'
 import { DEFAULT_CURRENCIES, symbolOf, withSymbol } from '../shared/currency'
 
 const PROD = process.env.NODE_ENV === 'production', PORT = +(process.env.PORT ?? 3001), DAY = 864e5
@@ -92,14 +93,27 @@ app.use('/api', (q: Request, _r: Response, next: NextFunction) => {
   if (Date.now() - s.seen > 3e5) { run('UPDATE users SET seen=? WHERE id=?', Date.now(), s.user); run('INSERT OR IGNORE INTO visits VALUES (?,?)', s.user, dayIn(s.tz)) }
   uidOf.set(q, s.user); next()
 })
-const books = (u: string) => all('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({ id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data) }))
+const books = (u: string) => all('SELECT books.*, members.role FROM books JOIN members ON members.book=books.id WHERE user=?', u).map(b => ({
+  id: b.id, name: b.name, rev: b.rev, data: JSON.parse(b.data), role: b.role, code: b.role === 'owner' ? b.code : null,
+  people: all('SELECT u.id, u.name, m.role FROM members m JOIN users u ON u.id=m.user WHERE m.book=? ORDER BY m.role DESC, u.name', b.id),
+}))
 function state(id: string) {
   const u = get('SELECT * FROM users WHERE id=?', id)!
-  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role }, banner: setting('banner', ''), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
+  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role, plus: u.plus_until, ask: u.plus_ask ? { plan: u.plus_ask, at: u.plus_asked } : null }, banner: setting('banner', ''), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
 }
-const mine = (q: Request) => { const b = get('SELECT books.* FROM books JOIN members ON members.book=books.id WHERE books.id=? AND user=?', q.params.id, me(q)); if (!b) throw new Fail(404, 'book'); return b }
+const mine = (q: Request) => { const b = get('SELECT books.*, members.role FROM books JOIN members ON members.book=books.id WHERE books.id=? AND user=?', q.params.id, me(q)); if (!b) throw new Fail(404, 'book'); return b }
+const plusNow = (q: Request) => hasPlus(get('SELECT plus_until FROM users WHERE id=?', me(q))!.plus_until, iso(new Date()))
+const owner = (q: Request) => { const b = mine(q); if (b.role !== 'owner') throw new Fail(403, 'owner'); return b }
+/** Someone a budget is shared with may log purchases but not change its plan: income, bills, savings or what was spent before. */
+const planOf = (d: Book) => JSON.stringify(Object.values(d.periods ?? {}).map(p => [p.start, p.income, p.bills, p.save, p.already]).sort())
 
 app.get('/api/me', (q, r) => { r.json(state(me(q))) })
+// Asking for Plus only tells the admin. They get in touch, take payment, and give Plus from the admin page.
+app.post('/api/plus/ask', (q, r) => {
+  const plan = q.body?.plan
+  if (plan !== '' && !(PLANS as readonly string[]).includes(plan)) throw new Fail(400, 'plan')
+  run('UPDATE users SET plus_ask=?, plus_asked=? WHERE id=?', plan, plan ? Date.now() : 0, me(q)); r.json({})
+})
 // Saves carry the revision they started from. A stale one gets the newest copy back, and the app replays its change on top.
 app.put('/api/profile', (q, r) => {
   const d = q.body?.data
@@ -111,10 +125,38 @@ app.put('/api/profile', (q, r) => {
 app.put('/api/books/:id', (q, r) => {
   const b = mine(q), d = q.body?.data
   if (!d || typeof d !== 'object' || !d.periods || !Array.isArray(d.goals) || !Array.isArray(d.pins)) throw new Fail(400, 'data')
+  // Adding wools of your own needs Plus. Someone whose Plus ended keeps and edits the ones they have.
+  const old: Book = JSON.parse(b.data), had = (old.wools ?? []).length, now = Array.isArray(d.wools) ? d.wools.length : 0
+  if (now > 40 || (now > had && !plusNow(q))) throw new Fail(402, 'plus')
+  if (b.role === 'member') { const keep = new Set(Object.keys(old.periods)); const was = planOf(old), is = planOf({ ...d, periods: Object.fromEntries(Object.entries(d.periods as Book['periods']).filter(([k]) => keep.has(k))) }); if (was !== is) throw new Fail(403, 'owner') }
   if (run('UPDATE books SET data=?, rev=rev+1 WHERE id=? AND rev=?', JSON.stringify(d), b.id, +q.body.rev).changes) return void r.json({ rev: +q.body.rev + 1 })
   r.status(409).json({ rev: b.rev, data: JSON.parse(b.data) })
 })
 const orphans = () => run('DELETE FROM books WHERE id NOT IN (SELECT book FROM members)')
+
+// ---------- more budgets, and budgets shared with a household (Plus) ----------
+app.post('/api/books', (q, r) => {
+  if (!plusNow(q)) throw new Fail(402, 'plus')
+  const name = text(q.body?.name, 40); if (!name) throw new Fail(400, 'name')
+  if (all('SELECT 1 FROM members WHERE user=?', me(q)).length >= 10) throw new Fail(400, 'books')
+  const id = uid(); tx(() => { run('INSERT INTO books (id,name,data) VALUES (?,?,?)', id, name, JSON.stringify(newBook(text(q.body?.cur, 4) || setting('currencies', DEFAULT_CURRENCIES).def))); run("INSERT INTO members (book,user,role) VALUES (?,?,'owner')", id, me(q)) })
+  r.json({ id })
+})
+app.put('/api/books/:id/name', (q, r) => { const b = owner(q), name = text(q.body?.name, 40); if (!name) throw new Fail(400, 'name'); run('UPDATE books SET name=? WHERE id=?', name, b.id); r.json({}) })
+// The invite code is the only way in. Sharing needs Plus; joining doesn't.
+app.post('/api/books/:id/invite', (q, r) => { const b = owner(q); if (!plusNow(q)) throw new Fail(402, 'plus'); const c = b.code ?? code(10); run('UPDATE books SET code=? WHERE id=?', c, b.id); r.json({ code: c }) })
+app.delete('/api/books/:id/invite', (q, r) => { const b = owner(q); run('UPDATE books SET code=NULL WHERE id=?', b.id); r.json({}) })
+app.post('/api/books/join', (q, r) => {
+  limit('join:' + me(q), 20)
+  const b = get('SELECT id FROM books WHERE code=?', text(q.body?.code, 20).toUpperCase()); if (!b) throw new Fail(404, 'invite')
+  run("INSERT OR IGNORE INTO members (book,user,role) VALUES (?,?,'member')", b.id, me(q)); r.json({ id: b.id })
+})
+app.post('/api/books/:id/remove', (q, r) => { const b = owner(q), who = text(q.body?.user, 40); if (who === me(q)) throw new Fail(400, 'self'); run("DELETE FROM members WHERE book=? AND user=? AND role='member'", b.id, who); r.json({}) })
+/** Leaving a shared budget, or deleting your own. Everyone keeps at least one budget. */
+app.post('/api/books/:id/leave', (q, r) => {
+  const b = mine(q); if (all('SELECT 1 FROM members WHERE user=?', me(q)).length < 2) throw new Fail(400, 'last_book')
+  tx(() => { if (b.role === 'owner') run('DELETE FROM books WHERE id=?', b.id); else run('DELETE FROM members WHERE book=? AND user=?', b.id, me(q)); orphans() }); r.json({})
+})
 // ---------- friends: they see that you showed up, never what you spent ----------
 const day = (q: Request) => (/^\d{4}-\d\d-\d\d$/.test(String(q.query.today)) ? String(q.query.today) : iso(new Date()))
 app.get('/api/friends', (q, r) => {
