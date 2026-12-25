@@ -128,6 +128,13 @@ export function payFrom(p: Period, d: Debt, today: string, a: number, id: string
   // Nothing more is owed, so what was kept beyond the last payment goes back to the days.
   if (o && a >= oweLeft(d) - .005) o.a = o.used
 }
+/** Removing a debt that is not finished: this month's payments and what was kept for it return to the days. Says how much of it was already paid. */
+export function dropFrom(p: Period, d: Debt) {
+  const mine = (p.moved ?? []).filter(x => d.paid.some(y => y.id === x.id)), back = round(sum(mine) + (p.owe?.[d.id]?.used ?? 0))
+  if (mine.length) p.moved = p.moved!.filter(x => !mine.includes(x))
+  if (p.owe) delete p.owe[d.id]
+  return back
+}
 
 // ---------- who it is for ----------
 export const partsOf = (g: Goal) => { const n = g.parts ?? 10, have = round(sum(g.adds)), part = g.target / n, done = have >= g.target - .005 ? n : Math.max(0, Math.min(n - 1, Math.floor(have / part + EPS))); return { n, done, have, next: done < n ? round(Math.min(g.target - have, part * (done + 1) - have)) : 0 } }

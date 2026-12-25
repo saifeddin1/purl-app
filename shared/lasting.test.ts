@@ -66,6 +66,13 @@ test('debts: knots, what is promised, and payments', () => {
   W.payFrom(p, m, D, 20, 'z'); assert.equal(p.moved, undefined); assert.equal(L.calc(p, D).left, 290, 'the rest of what was kept comes back')
   const q = period(); W.payFrom(q, debt(), D, 25, 'z'); assert.equal(L.calc(q, D).left, 285)
 })
+test('removing an unfinished debt gives back what was paid this month', () => {
+  const p = period({ owe: { x: { a: 40, used: 0 }, y: { a: 10, used: 0 } } }), d = debt({ monthly: true }), was = L.calc(period({ owe: { y: { a: 10, used: 0 } } }), D).left
+  W.payFrom(p, d, D, 55, 'z'); d.paid.push({ id: 'z', d: D, a: 55 }); W.payFrom(p, debt({ id: 'w' }), D, 5, 'other')
+  assert.equal(W.dropFrom(p, d), 55); assert.equal(L.calc(p, D).left, was - 5, 'other debts keep theirs')
+  const q = period(), e = debt(); W.payFrom(q, e, D, 25, 'a'); e.paid.push({ id: 'a', d: D, a: 25 }, { id: 'old', d: '2026-12-20', a: 30 })
+  assert.equal(W.dropFrom(q, e), 25, 'an older month is left alone'); assert.equal(L.calc(q, D).left, 310)
+})
 test('a goal is knitted in parts and its notes open on the way', () => {
   const g: L.Goal = { id: 'g', n: 'Bag', target: 80, c: 'fun', adds: [], parts: 10, notes: ['one', '', 'two'] }
   assert.equal(W.partsOf(g).next, 8); assert.equal(W.openNote(g), null)

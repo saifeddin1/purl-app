@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { COL, care, CATS, num, round, uid, type Debt, type Period } from '../shared/logic'
-import { knots, nice, oweLeft, payFrom, promised, usualPace, cushionOf, partsOf } from '../shared/lasting'
+import { dropFrom, knots, nice, oweLeft, payFrom, promised, usualPace, cushionOf, partsOf } from '../shared/lasting'
 import { book, changeBook, changeProfile, profile, toast, useApp, set } from './store'
 import { dMonth, dMonthYear, money, t, tn } from './i18n'
 import { Amount, Ask, type AskProps } from './Ask'
@@ -30,7 +30,16 @@ export function Owe({ p }: { p: Period }) {
   }
   const some = (d: Debt) => setAsk({ title: d.n, button: t('iPaidSome'), go: a => pay(d, a) })
   const undoLast = (d: Debt) => { const l = d.paid.at(-1); if (!l) return; changeProfile(q => { const x = q.debts?.find(z => z.id === d.id); if (x) x.paid = x.paid.filter(z => z.id !== l.id) }); changeBook(q => { for (const z of Object.values(q.periods)) { const o = z.owe?.[d.id], back = z.moved?.find(i => i.id === l.id)?.a ?? 0; if (l.d < z.start || l.d > z.end) continue; if (z.moved) z.moved = z.moved.filter(i => i.id !== l.id); if (o) { o.used = round(Math.max(0, o.used - (l.a - back))); o.a = Math.max(o.a, round(l.a - back)) } } }) }
-  const drop = (d: Debt) => { changeProfile(q => { q.debts = q.debts?.filter(x => x.id !== d.id) }); const k = p.start, o = structuredClone(p.owe?.[d.id]); if (o) changeBook(q => { const z = q.periods[k]?.owe?.[d.id]; if (z) z.a = z.used }); toast(t('oweGone'), () => { changeProfile(q => void (q.debts ??= []).push(d)); if (o) changeBook(q => { const z = q.periods[k]; if (z?.owe) z.owe[d.id] = o }) }) }
+  // A finished debt was really paid, so removing it from the list gives nothing back.
+  const drop = (d: Debt) => {
+    const k = p.start, o = structuredClone(p.owe?.[d.id]), mine = structuredClone((p.moved ?? []).filter(x => d.paid.some(y => y.id === x.id))), undone = oweLeft(d) > 0, back = undone ? dropFrom(structuredClone(p), d) : 0
+    changeProfile(q => { q.debts = q.debts?.filter(x => x.id !== d.id) })
+    if (undone) changeBook(q => { const z = q.periods[k]; if (z) dropFrom(z, d) })
+    toast(back > 0 ? t('oweBack', { a: m(back) }) : t('oweGone'), () => {
+      changeProfile(q => void (q.debts ??= []).push(d))
+      if (undone) changeBook(q => { const z = q.periods[k]; if (!z) return; if (o) (z.owe ??= {})[d.id] = o; if (mine.length) (z.moved ??= []).push(...mine) })
+    })
+  }
   const menu = (d: Debt) => <RowMenu title={d.n} acts={[...(oweLeft(d) > 0 ? [{ label: t('otherAmount'), run: () => some(d) }] : []), ...(d.paid.length ? [{ label: t('undoPay'), run: () => undoLast(d) }] : []), { label: t('oweDelete'), run: () => drop(d), danger: true }]} />
   return <div id="owe" className="stack">
     {open.length > 0 ? <div className="lead0"><Title tip={t('oweHint')}>{next > 0 ? t('promised', { a: m(next) }) : t('promisedNo')}</Title></div> : <section className="panel"><p>{t('oweEmpty')}</p><button className="pri" onClick={() => setAdd(true)}>{t('oweFirst')}</button></section>}
