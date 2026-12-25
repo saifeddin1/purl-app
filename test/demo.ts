@@ -3,7 +3,8 @@
 import { mkdirSync, rmSync } from 'node:fs'
 import { addDays, daysBetween, iso, monday, nextOnDay, weekday } from '../shared/dates'
 import { feasts } from '../shared/patterns'
-import { askWorth, buy, calc, letGo, newWish, planDay, syncDays, waitingFor, choosePicture, collectQuest, current, makeQuests, openSkein, questState, round, settle, showUp, skeinPrize, slotOf, type Bill, type Book, type Cat, type Period, type Profile } from '../shared/logic'
+import { PIX, askWorth, buy, calc, letGo, newWish, planDay, syncDays, waitingFor, choosePicture, collectQuest, current, makeQuests, openSkein, questState, round, settle, showUp, skeinPrize, slotOf, type Bill, type Book, type Cat, type Period, type Profile } from '../shared/logic'
+import { usualPace } from '../shared/lasting'
 
 const LOGIN = { email: 'demo@example.com', password: 'purl-demo-year' }
 const DB = 'data/demo/demo.db'
@@ -92,6 +93,11 @@ for (let d = first; d <= today; d = addDays(d, 1)) {
   if (pr.skeins && daysBetween(d, today) > 8) openSkein(pr, d, skeinPrize(pr, rnd(), rnd()))
   if (weekday(d) === 6 && shop.length && buy(pr, shop[0])) shop.shift()
 }
+// What is owed, a cushion for a hard day, and a goal for someone, all on the way.
+const paid = (n: number, a: number) => Array.from({ length: n }, (_, i) => ({ id: id(), d: addDays(today, -30 * (n - i)), a }))
+pr.debts = [{ id: id(), n: 'The grocer', a: 120, part: 40, c: 'food', paid: paid(2, 40) }, { id: id(), n: 'My sister', a: 100, part: 50, c: 'other', paid: [] }, { id: id(), n: 'Phone', a: 200, part: 40, c: 'fun', monthly: true, paid: paid(3, 40) }]
+{ const c = usualPace(b, current(b, today)!, today); b.cushion = { day: Math.round(c), adds: [2, 1].map(n => ({ id: id(), d: addDays(today, -20 * n), a: Math.round(c) })) } }
+b.goals.unshift({ id: id(), n: 'School things', who: 'Yasmine', target: 80, c: 'food', parts: 10, adds: paid(5, 10), notes: ['You can do this a little at a time.', 'Think of the first day of school.', 'You did it. Go and tell her.'], pix: portrait() })
 for (const k of Object.keys(pr.quests).sort().slice(0, -20)) delete pr.quests[k]
 if (pr.owned.includes('sea')) pr.look.base = 'sea'
 if (pr.owned.includes('gold')) pr.look.needle = 'gold'
@@ -111,5 +117,27 @@ function friend(name: string, i: number) {
   for (let n = i ? 4 : 23; n >= i; n--) q.active.push(addDays(today, -n))
   run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(q), f.id); return f.id as string
 }
+/** A drawn face, standing in for the photo someone would choose. */
+function portrait() {
+  const p = ['#f3d9a0', '#4a2a1c', '#e0a57c', '#c0392f', '#fff8ef', '#3f97d8', '#a8432f', '#f0a93a'], at = (x: number, y: number) => {
+    const e = (cx: number, cy: number, rx: number, ry: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
+    if (y >= 10 && y < 11 && (Math.abs(x - 9.2) < .8 || Math.abs(x - 14.2) < .8)) return 1
+    if (y >= 13 && y < 14 && x >= 10 && x < 14) return 6
+    if (e(4.5, 6.5, 1.6, 1.3) || e(18.5, 6.5, 1.6, 1.3)) return 7
+    if (e(11.5, 10.5, 4.8, 5.2) && y > 7) return 2
+    if ((e(11.5, 8.5, 7, 6.6) && y < 17) || e(3.5, 11, 2.6, 4.6) || e(19.5, 11, 2.6, 4.6)) return 1
+    if (y >= 16 && y < 18 && x >= 10 && x < 14) return 2
+    if (y >= 17 && (Math.abs(x - 7.5) < 1 || Math.abs(x - 15.5) < 1)) return 3
+    return y >= 17 && Math.abs(x - 11.5) <= Math.min(8.5, (y - 14) * 2) ? (Math.floor(y) % 3 ? 5 : 4) : 0
+  }
+  return { p, s: Array.from({ length: PIX.w * PIX.h }, (_, i) => at((i % PIX.w + .5) / PIX.w * 24, (Math.floor(i / PIX.w) + .5) / PIX.h * 24).toString(16)).join('') }
+}
+// Lina's month is a tight one, after a hard stretch she came through.
+{ const u = get('SELECT u.id, u.profile, m.book FROM users u JOIN members m ON m.user=u.id WHERE u.email=?', 'lina@example.com')!, q: Profile = JSON.parse(u.profile), l: Book = JSON.parse(get('SELECT data FROM books WHERE id=?', u.book)!.data)
+  const month = (start: string, bills: [string, number][]): Period => ({ ...newMonth(start), income: 300, save: 0, bills: bills.map(([n, a], i) => ({ id: id(), n, a, due: 2 + i * 6 })) })
+  const old = month(back(1), [['Phone', 40]]), now = month(back(0), [['Rent', 300], ['Grocer', 40], ['Phone', 40], ['Electricity', 60]]), days = daysBetween(old.start, old.end) + 1
+  for (let i = 0; i < days; i++) old.sp.push({ id: id(), d: addDays(old.start, i), a: i < days - 6 ? round(238 / (days - 6)) : 3, c: i % 3 ? 'food' : 'move', n: '' })
+  now.tight = true; l.periods = { [old.start]: old, [now.start]: now }; q.tour = pr.tour; q.cat = 'Mishmish'
+  run('UPDATE books SET data=? WHERE id=?', JSON.stringify(l), u.book); run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(q), u.id) }
 const all = Object.values(b.periods), n = all.flatMap(p => p.sp).length
-console.log(`Demo year ready: ${first} to ${today}, ${all.length} months, ${n} purchases.\nSign in with ${LOGIN.email} and the password ${LOGIN.password}`)
+console.log(`Demo year ready: ${first} to ${today}, ${all.length} months, ${n} purchases.\nSign in with ${LOGIN.email} and the password ${LOGIN.password}\nFor a tight month, sign in with lina@example.com and the same password`)

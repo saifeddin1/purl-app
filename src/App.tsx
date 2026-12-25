@@ -4,7 +4,7 @@ import { api, enter, profile, set, useApp } from './store'
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
 import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
-import { Ball, Knit } from './ui'
+import { Ball, Knit, Toast } from './ui'
 import { Landing, sample } from './Landing'
 import { Today } from './Today'
 import { Month, billReminders } from './Month'
@@ -50,7 +50,7 @@ export function App() {
     {s.user && s.banner && <p className="banner" role="status"><bdi>{s.banner}</bdi></p>}
     <main>{boss ? <Suspense fallback={null}><Admin /></Suspense> : body}</main>
     {s.user && !missing && <Tour page={page} />}
-    {s.toast && <div id="toast" role="status" key={s.toast.k}><span>{s.toast.t}</span>{s.toast.undo && <button onClick={() => { const u = s.toast!.undo!; set({ toast: null }); u() }}>{t('undo')}</button>}</div>}
+    <Toast />
   </>
 }
 

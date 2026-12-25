@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react'
 import { daysBetween } from '../shared/dates'
 import { COL, afford, billDate, calc, current, dueSoon, num, sorted, story, type Period } from '../shared/logic'
 import { app, book, bookId, changeBook, toast, useApp } from './store'
-import { dMonthYear, dShort, money, n2, sym, t } from './i18n'
-import { Modal, Seg } from './ui'
+import { comma, dMonthYear, dShort, money, n2, sym, t } from './i18n'
+import { Modal, RowMenu, Seg } from './ui'
+import { Owe } from './Owe'
+import { nextMonth, removeIn } from './Lasting'
 import { BigDays, PullOut, Worth } from './Extras'
 import { ByDay } from './purchases'
 import { PlanForm } from './Plan'
 import { onRoute, visit } from './route'
 
-type View = 'spending' | 'bills' | 'insights'
-const VIEWS: View[] = ['spending', 'bills', 'insights']
+type View = 'spending' | 'bills' | 'owe' | 'insights'
+const VIEWS: View[] = ['spending', 'bills', 'owe', 'insights']
 const fromUrl = () => { const q = new URLSearchParams(location.search), v = q.get('v') as View; return { v: VIEWS.includes(v) ? v : 'spending' as View, m: q.get('m') } }
 export function Month() {
   const s = useApp(), b = book(), cur = current(b, s.today), [at, setAt] = useState(fromUrl), [pull, setPull] = useState(false), [plan, setPlan] = useState(false)
@@ -29,8 +31,9 @@ export function Month() {
       <dl className="totals"><div><dt>{t('spentSoFar')}</dt><dd dir="ltr">{m(spent)}</dd></div><div><dt>{t('leftLabel')}</dt><dd dir="ltr">{m(C.left)}</dd></div></dl>
       {spent > 0 && <div className="share" aria-hidden="true">{cats.map(c => <i key={c.c} style={{ width: c.a / spent * 100 + '%', background: COL[c.c] }} />)}</div>}
     </section>
-    <Seg label={t('month')} value={at.v} options={[['spending', t('spending')], ['bills', t('billsTab')], ['insights', t('insights')]]} pick={v => go(v, p.start)} />
-    {at.v === 'spending' && <>{live && <Afford />}<section className="panel" id="every"><h2>{t('every')}</h2><ByDay p={p} /></section></>}
+    <Seg label={t('month')} value={at.v} options={[['spending', t('spending')], ['bills', t('billsTab')], ['owe', t('owe')], ['insights', t('insights')]]} pick={v => go(v, p.start)} />
+    {at.v === 'spending' && <>{live && <Afford />}<section className="panel" id="every"><h2>{t('every')}</h2><ByDay p={p} /></section>{!!p.ins?.length && <CameIn p={p} />}</>}
+    {at.v === 'owe' && <Owe p={cur} />}
     {at.v === 'bills' && <><Bills p={p} /><button className="line" id="editplan" onClick={() => setPlan(true)}>{t('editPlan')}</button>{live && <BigDays p={cur} />}</>}
     {at.v === 'insights' && <>
       <section className="panel"><h2>{t('where')}</h2>{cats.map(c => <div className="bar" key={c.c}><span>{t(c.c)}</span><span><i style={{ width: c.a / cats[0].a * 100 + '%', background: COL[c.c] }} /></span><b dir="ltr">{m(c.a)}</b></div>)}{!p.sp.length ? <p className="soft">{t('firstBuy')}</p> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}</section>
@@ -40,12 +43,19 @@ export function Month() {
   </div>
 }
 
+/** Money that came in, with a way to take a mistake back. */
+function CameIn({ p }: { p: Period }) {
+  const b = book(), k = p.start, l = [...p.ins!].reverse()
+  return <section className="panel" id="camein"><h2>{t('cameIn')}</h2><ul className="rows">{l.map(i => <li className="it" key={i.id}><i style={{ background: '#f0a93a' }} /><span>{dShort(i.d)}</span><b dir="ltr">{money(i.a, b.cur)}</b>
+    <RowMenu title={money(i.a, b.cur)} acts={[{ label: t('remove'), danger: true, run: () => { removeIn(k, i.id); toast(t('tTaken', { a: money(i.a, b.cur) }), () => changeBook(d => { (d.periods[k].ins ??= []).push(i) })) } }]} /></li>)}</ul></section>
+}
+
 // ---------- bills ----------
 export function billReminders() {
   const s = app(); if (!s.user || !('Notification' in window) || Notification.permission !== 'granted') return
   const p = current(book(), s.today), due = p ? dueSoon(p, s.today) : []; if (!due.length) return
   try { const k = 'purl-bills-' + bookId(); if (localStorage.getItem(k) === s.today) return; localStorage.setItem(k, s.today) } catch { return }
-  try { new Notification('Purl: ' + t('billsDue'), { body: due.map(x => `${x.n}, ${money(x.a, book().cur)}, ${dShort(x.on)}`).join('\n'), icon: '/icon-192.png' }) } catch { /* Android needs a service worker for this */ navigator.serviceWorker?.ready.then(r => r.showNotification('Purl: ' + t('billsDue'), { body: due.map(x => x.n).join(', '), icon: '/icon-192.png' })) }
+  try { new Notification('Purl: ' + t('billsDue'), { body: due.map(x => [x.n, money(x.a, book().cur), dShort(x.on)].join(comma())).join('\n'), icon: '/icon-192.png' }) } catch { /* Android needs a service worker for this */ navigator.serviceWorker?.ready.then(r => r.showNotification('Purl: ' + t('billsDue'), { body: due.map(x => x.n).join(', '), icon: '/icon-192.png' })) }
 }
 function Bills({ p }: { p: Period }) {
   const s = useApp(), b = book(), soon = dueSoon(p, s.today), [perm, setPerm] = useState('Notification' in window ? Notification.permission : 'denied')
@@ -53,7 +63,7 @@ function Bills({ p }: { p: Period }) {
   const pay = (id: string) => { const k = p.start, on = p.paid.includes(id); changeBook(d => { const q = d.periods[k]; q.paid = on ? q.paid.filter(x => x !== id) : [...q.paid, id] }); if (!on) toast(t('paidOk')) }
   if (!p.bills.length) return null
   return <section id="bills" className="panel"><h2>{soon.length ? t('billsDue') : t('allBills')}</h2>
-    {p.bills.map(x => ({ ...x, on: billDate(p, x) })).sort((x, y) => (x.on < y.on ? -1 : 1)).map(x => { const w = soon.find(z => z.id === x.id), paid = p.paid.includes(x.id); return <label className="check" key={x.id}><input type="checkbox" checked={paid} onChange={() => pay(x.id)} aria-label={`${t('paid')}: ${x.n}`} /><span className={paid ? 'struck' : ''}>{x.n}<small className={w && w.days <= 0 ? 'late' : ''}>{dShort(x.on)}{w && !paid ? ', ' + when(w.days) : ''}</small></span><b dir="ltr">{money(x.a, b.cur)}</b></label> })}
+    {p.bills.map(x => ({ ...x, on: billDate(p, x) })).sort((x, y) => (x.on < y.on ? -1 : 1)).map(x => { const w = soon.find(z => z.id === x.id), paid = p.paid.includes(x.id); return x.wait ? <div className="check" key={x.id}><span className="soft">{x.n}<small>{t('billWaits', { m: nextMonth(p) })}</small></span><b className="soft" dir="ltr">{money(x.a, b.cur)}</b></div> : <label className="check" key={x.id}><input type="checkbox" checked={paid} onChange={() => pay(x.id)} aria-label={`${t('paid')}: ${x.n}`} /><span className={paid ? 'struck' : ''}>{x.n}<small className={w && w.days <= 0 ? 'late' : ''}>{dShort(x.on)}{w && !paid ? comma() + when(w.days) : ''}</small></span><b dir="ltr">{money(x.a, b.cur)}</b></label> })}
     {perm === 'granted' ? <p className="small soft">{t('notifyOn')}</p> : <button className="line" onClick={async () => { const r = 'Notification' in window ? await Notification.requestPermission() : 'denied'; setPerm(r); if (r === 'granted') billReminders(); else toast(t('notifyNo')) }}>{t('notify')}</button>}
     <p className="small soft">{t('notifyHint')}</p></section>
 }

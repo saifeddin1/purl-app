@@ -4,6 +4,8 @@ import { isDark as dark } from './theme'
 import { pattern } from '../shared/patterns'
 
 export const CREAM = '#fff8ef', GOLD = '#ffd34d'
+/** A tight month is knitted on golden wool, whatever the usual base is. */
+export const woolOf = (p: Period, base: string) => (p.tight ? '#dd9a1f' : baseColor(base))
 export const itemColor = (id: string) => ITEMS.find(i => i.id === id)?.color ?? '#1f2f66'
 /** In dark mode the base wool is lifted so it stays visible on a dark ground. */
 export function baseColor(id: string) {
@@ -41,7 +43,7 @@ export function setup(cv: HTMLCanvasElement, W: number, H: number, R = Math.min(
 export function cells(p: Period, x: Day, base: string, plain = false): string[] {
   const fill: string[] = [], out: string[] = [], gold = p.gold?.includes(x.d)
   if (x.spent > 0) {
-    const n = x.over ? 81 : Math.max(3, Math.round(81 * x.spent / x.allow)); let acc = 0
+    const n = x.over ? 81 : Math.max(3, Math.min(81, Math.round(81 * x.spent / x.allow))); let acc = 0
     for (const i of x.items) { acc += i.a; const to = Math.round(n * acc / x.spent); while (fill.length < to) fill.push(COL[i.c as Cat] ?? COL.other) }
   }
   for (let c = 0; c < 27; c++) for (let r = 0; r < 3; r++) out.push(x.show && !plain && lit(p, x.d, r, c) ? (x.mended ? GOLD : CREAM) : gold && r === 1 && c % 2 === 0 ? GOLD : fill[c * 3 + r] ?? base)
@@ -58,7 +60,7 @@ export interface Geo { y0: number; dh: number; top: number; days: Day[] }
 
 /** Draws the whole scarf: pattern still to come, needle, rows from newest to oldest, fringe. */
 export function paintScarf(cv: HTMLCanvasElement, p: Period, C: Calc, o: PaintOpts): Geo {
-  const base = baseColor(o.look.base), ink = inkColor(), soft = css('--soft'), hot = css('--hot')
+  const base = woolOf(p, o.look.base), ink = inkColor(), soft = css('--soft'), hot = css('--hot')
   const gl = o.labels === false ? 33 : 36, gr = 30, w = (o.width - gl - gr) / 27, h = w * .8, dh = h * 3
   const top = Math.max(0, Math.min(C.N - 1, C.T)), q = slotOf(p, C.days[top].d), live = C.T >= 0 && C.T < C.N && o.chart !== false
   const ahead = live ? Math.min(C.N - 1, q.w * 7 + 6) - top : 0, chart = ahead * dh, ny = chart + (chart ? 16 : 6), y0 = ny + 20, rows = top + 1
@@ -119,14 +121,14 @@ function fringe(g: CanvasRenderingContext2D, id: string, X: number, y: number, w
 }
 /** A flat piece of knitting filling the box, newest row first unless `fold` is set. */
 export function paintSwatch(g: CanvasRenderingContext2D, R: number, p: Period, today: string, look: Look, x0: number, y0: number, W: number, H: number) {
-  const C = calc(p, today), base = baseColor(look.base), w = W / 27, h = w * .8; g.save(); g.beginPath(); g.rect(x0, y0, W, H); g.clip(); g.fillStyle = base; g.fillRect(x0, y0, W, H)
+  const C = calc(p, today), base = woolOf(p, look.base), w = W / 27, h = w * .8; g.save(); g.beginPath(); g.rect(x0, y0, W, H); g.clip(); g.fillStyle = base; g.fillRect(x0, y0, W, H)
   const days = C.days.filter(x => x.d <= today); let y = y0 + H - h * 3
   for (const x of days) { if (y < y0 - h * 3) break; const cs = cells(p, x, base); for (let k = 0; k < 81; k++) g.drawImage(sprite(cs[k], w, h, R), x0 + Math.floor(k / 3) * w, y + (k % 3) * h, w, h * 1.5); y -= h * 3 }
   g.restore()
 }
 /** One row on its own, shown beside the amount box on phones. */
 export function paintRow(cv: HTMLCanvasElement, W: number, p: Period, x: Day, look: Look, ghost?: string[] | null, anim?: Anim | null) {
-  const w = W / 27, h = w * .8, { g, R } = setup(cv, W, h * 3.4), base = baseColor(look.base); g.fillStyle = base; g.fillRect(0, 0, W, h * 3.3)
+  const w = W / 27, h = w * .8, { g, R } = setup(cv, W, h * 3.4), base = woolOf(p, look.base); g.fillStyle = base; g.fillRect(0, 0, W, h * 3.3)
   const cs = cells(p, x, base), a = anim?.d === x.d ? anim : null
   for (let k = 0; k < 81; k++) { const c = Math.floor(k / 3), X = c * w, y = (k % 3) * h; g.drawImage(sprite(a && c >= a.t * 27 ? a.was[k] : cs[k], w, h, R), X, y, w, h * 1.5); if (ghost && ghost[k] !== cs[k]) { g.globalAlpha = .62; g.drawImage(sprite(CREAM, w, h, R), X, y, w, h * 1.5); g.globalAlpha = 1 } }
 }

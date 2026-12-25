@@ -1,16 +1,17 @@
 import { onRoute, visit } from './route'
 import { useEffect, useRef, useState } from 'react'
 import { addDays, daysBetween, isDate } from '../shared/dates'
-import { CATS, COL, calc, current, guessCat, level, num, paceOf, parseEntry, parseReceipt, repeats, slotOf, sorted, story, streak, uid, type Book, type Cat, type Period, type Pin, type Spend } from '../shared/logic'
+import { CATS, COL, calc, current, guessCat, level, num, parseEntry, parseReceipt, repeats, slotOf, sorted, story, streak, uid, type Book, type Cat, type Period, type Pin, type Spend } from '../shared/logic'
 import { isPrefix, sayExample } from '../shared/currency'
-import { cells, baseColor, paintRow, paintSwatch, setup, type Anim } from './knit'
+import { cells, woolOf, paintRow, paintSwatch, setup, type Anim } from './knit'
 import { act, app, book, bookId, changeBook, changeProfile, me, profile, set, toast, useApp } from './store'
-import { dLong, dMonth, dShort, money, n2, sym, t } from './i18n'
+import { comma, dLong, dMonth, dShort, money, n2, sym, t } from './i18n'
 import { CatArt, type Mood } from './cat'
 import { meow } from './meow'
-import { Ball, Knit, Modal } from './ui'
+import { Ball, Knit } from './ui'
 import { PlanForm } from './Plan'
-import { CatSays, letWait, outOnCard } from './Extras'
+import { CatSays, letWait } from './Extras'
+import { GoldNote, Hero } from './Lasting'
 import { useWeekQuests } from './Quests'
 import { SpendRow, newestFirst, removeSpend } from './purchases'
 
@@ -18,7 +19,7 @@ const dayInUrl = () => { const d = new URLSearchParams(location.search).get('d')
 type Read = { a: number; c: Cat; n: string } | null
 export function Today() {
   const s = useApp(), b = book(), pr = profile(), cur = current(b, s.today)
-  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [read, setRead] = useState<Read>(null), [editId, setEdit] = useState<string | null>(null), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), [info, setInfo] = useState(false), [, hush] = useState(0)
+  const [at, setAt] = useState(dayInUrl), sel = at ?? s.today, [amt, setAmt] = useState(''), [note, setNote] = useState(''), [read, setRead] = useState<Read>(null), [editId, setEdit] = useState<string | null>(null), [busy, setBusy] = useState<'' | 'mic' | 'ocr'>(''), [, hush] = useState(0)
   const [anim, setAnim] = useState<Anim | null>(null), input = useRef<HTMLInputElement>(null), raf = useRef(0)
   const mood = useMood()
   useWeekQuests()
@@ -40,7 +41,7 @@ export function Today() {
   // An amount typed by hand wins over one read from a sentence in the note.
   const a = amt ? num(amt) : read?.a ?? 0, noteText = !amt && read ? read.n : note.trim(), hint = !amt && read?.a ? read.c : null
   const m = (n: number) => money(n, b.cur)
-  const gp = editId ? { ...p, sp: p.sp.filter(i => i.id !== editId) } : p, G = a ? calc(gp, s.today, { d: day, a, c: 'other' }) : null, base = baseColor(pr.look.base)
+  const gp = editId ? { ...p, sp: p.sp.filter(i => i.id !== editId) } : p, G = a ? calc(gp, s.today, { d: day, a, c: 'other' }) : null, base = woolOf(p, pr.look.base)
   const ghost = G && !anim ? (() => { const g = cells(p, G.at[day], base, true), n = cells(p, x, base, true), c = cells(p, x, base); return g.map((v, i) => (v !== n[i] ? 'x' : c[i])) })() : null
   const rest = C.N - 1 - daysBetween(p.from, day), left = x.allow - x.spent, waiting = C.days.filter(d => d.waiting), slot = slotOf(p, edge), picId = p.pics[slot.w]
 
@@ -74,8 +75,7 @@ export function Today() {
   const say = G ? (() => { const y = G.at[day], l = y.allow - y.spent, nx = rest ? Math.max(0, y.after / rest) : 0; return l >= -.005 ? t('sayLeaves', { a: m(Math.max(0, l)) }) : t('sayOver', { a: m(-l), b: m(nx) }) })()
     : x.mended ? t('sayMended') : x.over ? t('sayWasOver', { a: m(-left), b: m(rest ? Math.max(0, x.after / rest) : 0) }) : x.closed ? (rest ? t('sayDone', { a: m(Math.max(0, x.after / rest)) }) : t('sayEnd', { a: m(C.left) })) : x.spent ? t('saySpent', { a: m(x.spent), b: m(x.allow) }) : t('sayFresh')
   const warn = G ? G.at[day].over : x.over && !x.mended
-  const pace = isToday && p === cur && !G && !warn ? paceOf(b, p, s.today) : null
-  const paceLine = !pace ? '' : pace.kind === 'ok' ? t('paceOk', { e: dShort(p.end) }) : pace.kind === 'learn' ? t('paceLearn') : outOnCard(p, s.today) ? '' : t('paceOut', { d: dShort(pace.d) })
+  const strip = <Knit className="strip" deps={[p, day, s.today, ghost?.join(), anim?.t, pr.look.base]} draw={(cv, w) => paintRow(cv, w, p, x, pr.look, ghost, anim)} />
   const caption = !slot.full ? t('border') : t('knitting', { p: t('p_' + (picId ?? 'star')), n: slot.pos + 1 })
   const quick: (Pin & { pinned?: boolean })[] = [...b.pins.map(q => ({ ...q, pinned: true })), ...repeats(b, s.today)]
   const recent = newestFirst(p).slice(0, 3)
@@ -83,15 +83,16 @@ export function Today() {
 
   return <div className="page today">
     <div className="main">
-      <div className="row days"><button className="icon" aria-label={t('prevDay')} disabled={day <= p.from && !before} onClick={() => go(day > p.from ? addDays(day, -1) : before!.end)}>‹</button><strong id="dname">{isToday ? t('today') + ', ' : ''}{dLong(day)}</strong><button className="icon" aria-label={t('nextDay')} disabled={day >= edge && !after} onClick={() => go(day < edge ? addDays(day, 1) : after!.from)}>›</button></div>
+      <div className="row days"><button className="icon" aria-label={t('prevDay')} disabled={day <= p.from && !before} onClick={() => go(day > p.from ? addDays(day, -1) : before!.end)}>‹</button><strong id="dname">{isToday ? t('today') + comma() : ''}{dLong(day)}</strong><button className="icon" aria-label={t('nextDay')} disabled={day >= edge && !after} onClick={() => go(day < edge ? addDays(day, 1) : after!.from)}>›</button></div>
 
-      <section className="hero-card deep o1">
-        <p className="soft">{left < -.005 ? t('overBy') : isToday ? (x.closed ? t('leftToday') : t('canSpend')) : t('leftThat')}</p>
-        <p id="can" className={'num' + (left < -.005 && !x.mended ? ' hot' : '')} dir="ltr">{isPrefix(sym(b.cur)) && <small className="pre">{sym(b.cur)}</small>}{n2(Math.abs(left))}{!isPrefix(sym(b.cur)) && <small>{sym(b.cur)}</small>}</p>
-        <p id="say" className={warn ? 'hot' : ''} aria-live="polite">{say}{paceLine && <span id="pace" className={pace?.kind === 'out' ? 'hot' : ''}> {paceLine}</span>}</p>
-        <Knit className="strip" deps={[p, day, s.today, ghost?.join(), anim?.t, pr.look.base]} draw={(cv, w) => paintRow(cv, w, p, x, pr.look, ghost, anim)} />
-        <p className="small soft"><b dir="ltr">{m(C.left)}</b> {t('leftMonth')}</p>
-      </section>
+      {/* Today asks how long the money lasts. A day already gone keeps its own numbers. */}
+      {isToday ? <Hero p={p} C={G ?? C} extra={a ? { d: day, a, c: 'other' } : undefined}>{strip}</Hero> : <section className="hero-card deep o1">
+        <p className="soft">{left < -.005 && !p.tight ? t('overBy') : t('leftThat')}</p>
+        <p id="can" className={'num' + (left < -.005 && !x.mended && !p.tight ? ' hot' : '')} dir={/\p{Script=Arabic}/u.test(sym(b.cur)) ? 'rtl' : 'ltr'}>{isPrefix(sym(b.cur)) && <small className="pre">{sym(b.cur)}</small>}{n2(p.tight ? Math.max(0, left) : Math.abs(left))}{!isPrefix(sym(b.cur)) && <small>{sym(b.cur)}</small>}</p>
+        <p id="say" className={warn ? 'hot' : ''} aria-live="polite">{say}</p>
+        {strip}
+      </section>}
+      {isToday && p.tight && <div className="o2"><GoldNote /></div>}
 
       <section className="panel o3 composer">
         <div className="row between"><h2>{t('logIt')}</h2><span className="soft small">{t(isToday ? 'knitsToday' : 'knitsThat')}</span></div>
@@ -104,6 +105,7 @@ export function Today() {
         <p className="soft small" aria-live="polite">{hint ? t('readOk', { c: t(hint) }) : editId ? t('pickEdit') : t('tapWool')}</p>
         <div className="yarns">{CATS.map(c => <button key={c} data-c={c} className={hint === c ? 'hint' : ''} onClick={() => log(c)}><Ball c={COL[c]} />{t(c)}</button>)}</div>
         {a > 0 && !editId && isToday && <button className="text" id="notyet" onClick={() => { letWait(noteText, a, hint ?? guessCat(noteText)); clear() }}>{t('xNotYet')}</button>}
+        {x.spent > 0 && isToday && <p className="small">{t('spentToday')} <b dir="ltr">{m(x.spent)}</b></p>}
         <div className="row">{!x.closed && <button id="fin" className="line" onClick={() => change(q => { if (!q.done.includes(day)) q.done.push(day) }, t('tFinished'), q => { q.done = q.done.filter(d => d !== day) })}>{t(x.spent ? 'finish' : isToday ? 'finishFree' : 'finishFreeThat')}</button>}
           {x.over && x.closed && !x.mended && C.needles > 0 && <button id="mend" className="pri" onClick={() => change(q => { if (!q.mend.includes(day)) q.mend.push(day) }, t('tMended'), q => { q.mend = q.mend.filter(d => d !== day) })}>{t('mend')}</button>}</div>
         {!x.closed && <p className="soft small">{t('finishHint')}</p>}
@@ -113,7 +115,6 @@ export function Today() {
 
     <div className="aside">
       <div className="o2">{isToday && p === cur ? <CatSays key={bookId()} p={p} change={change} mood={mood} idle={corner} onHush={() => hush(n => n + 1)} /> : corner}</div>
-      <div className="stats o4"><Stat n={streak(pr, s.today)} l={t('streakL')} id="streak" open={() => setInfo(true)} /><Stat n={pr.spares} l={t('sparesL')} open={() => setInfo(true)} /><Stat n={C.needles} l={t('needlesL')} id="needles" open={() => setInfo(true)} /></div>
       <section className="panel scarfcard o5">
         <Knit className="scarf" label={caption} deps={[p, s.today, anim?.t, pr.look.base]} draw={(cv, w) => { const h = w * 1.25, { g, R } = setup(cv, w, h); cv.style.height = h + 'px'; paintSwatch(g, R, p, s.today, pr.look, 0, 0, w, h) }} />
         <div><p className="soft small">{dMonth(+p.start.slice(8) > 15 ? p.end : p.start)}</p><p className="big" id="cap">{caption}</p><a href="/scarves">{t('openScarf')}</a></div>
@@ -121,11 +122,9 @@ export function Today() {
       <section className="panel o6"><div className="row between"><h2>{t('recent')}</h2><a href="/month">{t('seeAll')}</a></div>
         {recent.length ? <ul className="rows">{recent.map(i => <SpendRow key={i.id} p={p} i={i} date onEdit={i => { go(i.d); fillFrom(i) }} onRemove={i => { if (editId === i.id) clear(); removeSpend(p.start, i) }} />)}</ul> : <p className="soft">{t('firstBuy')}</p>}</section>
     </div>
-    <Modal open={info} onClose={() => setInfo(false)} title={t('howStreaks')}><p>{t('rules')}</p></Modal>
   </div>
 }
 const Pinned = ({ on }: { on: boolean }) => <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7 2h6l-1 6 3 3v2H5v-2l3-3zM10 13v5" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" /></svg>
-const Stat = ({ n, l, id, open }: { n: number; l: string; id?: string; open: () => void }) => <button type="button" className="stat" id={id} onClick={open}><b>{n}</b>{l}</button>
 
 // ---------- say it or scan it ----------
 function SayIt({ busy, setBusy, onText, onScan }: { busy: '' | 'mic' | 'ocr'; setBusy: (b: '' | 'mic' | 'ocr') => void; onText: (text: string, done: boolean) => void; onScan: (e: { a: number; c: Cat; n: string }) => void }) {

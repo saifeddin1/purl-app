@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { iso } from '../shared/dates'
 import { setCurrencies } from './i18n'
 import type { Currencies } from '../shared/currency'
-import { choosePicture, current, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
+import { choosePicture, current, safeDays, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string }
 export interface BookInfo { id: string; name: string }
@@ -91,7 +91,7 @@ export function changeBook(f: Fn<Book>) { docs[bookId()].change(f); tidyUp() }
 /** A change that counts as showing up today, which keeps the logging streak alive. */
 export function act(f: Fn<Book>, logged = false) {
   const t = s.today
-  docs[bookId()].change(f); prof.change(p => showUp(p, t, logged)); tidyUp(); set({ play: Date.now(), feel: 'play' })
+  docs[bookId()].change(f); const safe = safeDays(book()); prof.change(p => showUp(p, t, logged, safe)); tidyUp(); set({ play: Date.now(), feel: 'play' })
 }
 let timer: ReturnType<typeof setTimeout>
 export function toast(t: string, undo?: () => void) { clearTimeout(timer); set({ toast: { t, undo, k: Date.now() } }); timer = setTimeout(() => set({ toast: null }), 7000) }

@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAU
 `)
 // Columns added after the first release.
 const has = new Set(db.prepare("SELECT name FROM pragma_table_info('users')").all().map((c: any) => c.name))
+// The dinar sign used to be saved without its dot.
+db.exec(`UPDATE settings SET value=replace(value,'"sym":"دت"','"sym":"د.ت"') WHERE key='currencies'`)
 for (const [c, type] of [['role', "TEXT NOT NULL DEFAULT ''"], ['blocked', 'INTEGER NOT NULL DEFAULT 0'], ['seen', 'INTEGER NOT NULL DEFAULT 0']]) if (!has.has(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${type}`)
 db.exec("INSERT OR IGNORE INTO visits SELECT id, date(seen/1000,'unixepoch') FROM users WHERE seen>0") // visits from before they were kept per day
 type Row = Record<string, any>

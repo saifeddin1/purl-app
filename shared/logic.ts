@@ -7,7 +7,8 @@ export type Cat = (typeof CATS)[number]
 export const COL: Record<Cat, string> = { food: '#e2452f', cafe: '#94552f', move: '#d98a0c', home: '#25887b', fun: '#3f97d8', other: '#8860c8' }
 /** `w` is the answer to "was it worth it?": yes, no, or not sure. */
 export interface Spend { id: string; d: string; a: number; c: Cat; n?: string; by?: string; w?: 'y' | 'n' | '-' }
-export interface Bill { id: string; n: string; a: number; due: number }
+/** `wait` is a bill put off until next month, `once` is one that came over from a month like that. */
+export interface Bill { id: string; n: string; a: number; due: number; wait?: boolean; once?: boolean }
 export interface Plan { income: number; bills: Bill[]; save: number; already: number }
 export interface Period extends Plan { start: string; end: string; from: string; sp: Spend[]; done: string[]; mend: string[]; paid: string[]; pics: Record<string, string>
   /** Days with a gold thread: something tempting was left in the shop. */
@@ -15,14 +16,29 @@ export interface Period extends Plan { start: string; end: string; from: string;
   /** Allowance handed to a goal. It comes off the days after, never off the day itself. */
   moved?: { id: string; d: string; a: number }[]
   /** Big days touching this month, copied here by syncDays. */
-  big?: BigDay[] }
+  big?: BigDay[]
+  /** Money that arrived during the month, besides the planned income. */
+  ins?: { id: string; d: string; a: number }[]
+  /** Kept for monthly debts, by debt. `used` is the part already paid. */
+  owe?: Record<string, { a: number; used: number }>
+  /** The bills were bigger than the income: savings rest, no row can go over, and the streak is safe. */
+  tight?: boolean }
 /** Something tempting that waits before it is bought. `out` is the day it was let go, `got` the day it was bought. */
 export interface Wish { id: string; n: string; a: number; c: Cat; d: string; ask: string; out?: string; got?: string }
 /** Money put aside from day `s` up to the day before `d`, `per` a day, and given back on `d`. `spread` shares it over the days from then on. */
 export interface BigDay { id: string; n: string; kind: string; s: string; d: string; a: number; per: number; spread?: boolean; off?: boolean }
-export interface Goal { id: string; n: string; target: number; by?: string; c: Cat; adds: { id: string; d: string; a: number }[] }
+export interface Goal { id: string; n: string; target: number; by?: string; c: Cat; adds: { id: string; d: string; a: number }[]
+  who?: string; parts?: number; notes?: string[]
+  /** A photo turned into stitches: up to 16 colours, and one hex digit per stitch. The photo itself is never kept. */
+  pix?: { p: string[]; s: string } }
+/** Days of spending kept for a hard day. `day` is what one day costs. */
+export interface Cushion { day: number; adds: { id: string; d: string; a: number; n?: string }[] }
+/** Money owed to someone. It lives in the profile, so a shared book never shows it. `part` is one knot. */
+export interface Debt { id: string; n: string; a: number; part: number; monthly?: boolean; c: Cat; paid: { id: string; d: string; a: number }[] }
 export interface Pin { id: string; n: string; a: number; c: Cat }
-export interface Book { cur: string; payday: number; periods: Record<string, Period>; goals: Goal[]; pins: Pin[]; basket?: Wish[]; days?: BigDay[]; asked?: string }
+export interface Book { cur: string; payday: number; periods: Record<string, Period>; goals: Goal[]; pins: Pin[]; basket?: Wish[]; days?: BigDay[]; asked?: string; cushion?: Cushion
+  /** Freed by a finished debt, added to next month's savings. `to` is 'cushion' or a goal. */
+  freed?: { to: string; a: number }[] }
 
 export interface Quest { id: string; kind: 'log' | 'free' | 'tidy' | 'cap' | 'close'; goal: number; cat?: Cat; pay: number }
 export interface Look { base: string; needle: string; fringe: string; bg: string }
@@ -36,6 +52,7 @@ export interface Profile {
   quests: Record<string, Quest[]>
   /** Pages whose walkthrough is done. Accounts from before the walkthrough have no list. */
   tour?: string[]
+  debts?: Debt[]
 }
 export const newBook = (cur = 'TND'): Book => ({ cur, payday: 1, periods: {}, goals: [], pins: [] })
 export const newProfile = (lang = 'en', tz = 'UTC'): Profile => ({
@@ -52,10 +69,12 @@ export function num(v: unknown): number {
   const n = Number(s)
   return Number.isFinite(n) && n > 0 && n < 1e9 ? round(n) : 0
 }
-const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
+export const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 
 // ---------- budget months, which start on payday ----------
-export const free = (p: Plan) => round(p.income - p.bills.reduce((s, b) => s + b.a, 0) - p.save - p.already)
+export const billsOf = (p: Pick<Plan, 'bills'>) => round(p.bills.reduce((s, b) => s + (b.wait ? 0 : b.a), 0))
+/** What the plan leaves to live on. In a tight month savings and debts rest. */
+export const free = (p: Plan & Partial<Pick<Period, 'owe' | 'tight'>>) => round(p.income - billsOf(p) - p.already - (p.tight ? 0 : p.save + Object.values(p.owe ?? {}).reduce((s, o) => s + o.a, 0)))
 export const current = (b: Book, today: string) => Object.values(b.periods).find(p => p.start <= today && today <= p.end)
 export const sorted = (b: Book) => Object.values(b.periods).sort((x, y) => (x.start < y.start ? 1 : -1))
 export function bounds(b: Book, today: string) {
@@ -83,11 +102,11 @@ export function calc(p: Period, today: string, extra?: { d: string; a: number; c
   let cum = 0, run = 0, earned = 0
   const big = (p.big ?? []).map(h => ({ ...h, held: h.per * kept(h, p) })), add = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
   /** What the plan has for the days from `d` on, and what a big day adds to `d` alone. */
-  const pool = (d: string) => F - big.reduce((s, h) => s + (h.s <= d ? h.held : 0), 0) + add(big.filter(h => h.d >= p.from && (h.spread ? h.d <= d : h.d < d))), gift = (d: string) => add(big.filter(h => h.d === d && !h.spread))
+  const pool = (d: string) => F + add((p.ins ?? []).filter(m => m.d <= d)) - big.reduce((s, h) => s + (h.s <= d ? h.held : 0), 0) + add(big.filter(h => h.d >= p.from && (h.spread ? h.d <= d : h.d < d))), gift = (d: string) => add(big.filter(h => h.d === d && !h.spread))
   dates.forEach((d, i) => {
     const items = [...(by[d] ?? [])]
     if (extra?.d === d) items.push({ id: '+', ...extra })
-    const spent = items.reduce((s, x) => s + x.a, 0), allow = Math.max(0, (pool(d) - cum) / (N - i)) + gift(d), over = spent > allow + .005
+    const spent = items.reduce((s, x) => s + x.a, 0), allow = Math.max(0, (pool(d) - cum) / (N - i)) + gift(d), over = !p.tight && spent > allow + .005
     const past = i < T, closed = done.has(d) || (past && spent > 0), mended = over && mend.has(d), tidy = closed && !over
     cum += spent + add((p.moved ?? []).filter(m => m.d === d))
     if (past || (i === T && closed)) { run = tidy ? run + 1 : 0; if (tidy && run % 4 === 0) earned++ }
@@ -116,19 +135,20 @@ export function streak(pr: Pick<Profile, 'active' | 'frozen'>, today: string) {
   while (act.has(d) || ice.has(d)) { if (act.has(d)) n++; d = addDays(d, -1) }
   return n
 }
+/** Days in a tight month never cost spare yarn. */
+export const safeDays = (b: Book) => (d: string) => Object.values(b.periods).some(p => p.tight && p.start <= d && d <= p.end)
 /** Fills missed days with spare yarn, but only if there is enough to reach the last active day. */
-export function useSpares(pr: Profile, today: string) {
+export function useSpares(pr: Profile, today: string, safe: (d: string) => boolean = () => false) {
   const seen = [...pr.active, ...pr.frozen].filter(d => d < today).sort().at(-1)
   if (!seen) return 0
-  const gap = daysBetween(seen, today) - 1
-  if (gap < 1 || gap > pr.spares) return 0
-  for (let i = 1; i <= gap; i++) pr.frozen.push(addDays(seen, i))
-  pr.spares -= gap
-  return gap
+  const gap = range(addDays(seen, 1), addDays(today, -1)), cost = gap.filter(d => !safe(d)).length
+  if (!gap.length || cost > pr.spares) return 0
+  pr.frozen.push(...gap); pr.spares -= cost
+  return cost
 }
 
 // ---------- stitches: earned for showing up, never for the size of a purchase ----------
-export const PAY = { log: 5, row: 10, tidy: 5, picture: 50, skein: 0 }
+export const PAY = { log: 5, row: 10, tidy: 5, picture: 50, skein: 0, care: 10, tight: 50 }
 const claim = (pr: Profile, k: string, n: number) => { if (k in pr.claims) return false; pr.claims[k] = n; return true }
 export const xp = (pr: Profile) => Object.values(pr.claims).reduce((s, n) => s + n, 0)
 export const stitches = (pr: Profile) => xp(pr) - pr.spent
@@ -137,9 +157,11 @@ const GIFTS: Record<number, string> = { 1: 'tulip', 2: 'teapot', 3: 'owl', 4: 'k
 export const level = (pr: Profile) => { const x = xp(pr); let l = 0; while (l + 1 < LEVELS.length && x >= LEVELS[l + 1]) l++; return l }
 export const levelGift = (l: number) => GIFTS[l]
 
+/** Paying a debt, filling the cushion or knitting a part of a goal pays once a day each, whatever the amount. */
+export const care = (pr: Profile, kind: 'knot' | 'cushion' | 'part', today: string) => claim(pr, `care:${kind}:${today}`, PAY.care)
 /** Marks today as active, pays for up to three purchases a day, and hands out spare yarn and skeins. */
-export function showUp(pr: Profile, today: string, logged: boolean) {
-  useSpares(pr, today)
+export function showUp(pr: Profile, today: string, logged: boolean, safe?: (d: string) => boolean) {
+  useSpares(pr, today, safe)
   if (logged) for (let i = 1; i <= 3; i++) if (claim(pr, `log:${today}:${i}`, PAY.log)) break
   if (pr.active.includes(today)) return
   pr.active.push(today)
@@ -152,6 +174,7 @@ export function settle(pr: Profile, bookId: string, b: Book, today: string): boo
   const before = Object.keys(pr.claims).length + Object.keys(pr.knit).length + pr.owned.length
   for (const p of Object.values(b.periods)) {
     const c = calc(p, today)
+    if (p.tight && today > p.end && daysBetween(p.end, today) <= 14 && c.days.some(x => x.closed)) claim(pr, `tight:${bookId}:${p.start}`, PAY.tight)
     for (const x of c.days) if (x.closed && x.d <= today && daysBetween(x.d, today) <= 14) {
       claim(pr, `row:${bookId}:${x.d}`, PAY.row)
       if (x.tidy) claim(pr, `tidy:${bookId}:${x.d}`, PAY.tidy)
@@ -251,7 +274,7 @@ export function repeats(b: Book, today: string): Pin[] {
 
 // ---------- bills ----------
 export function billDate(p: Period, bill: Bill) { const d = range(p.start, p.end).find(x => +x.slice(8) === bill.due); return d ?? p.end }
-export const dueSoon = (p: Period, today: string) => p.bills.filter(x => !p.paid.includes(x.id)).map(x => ({ ...x, on: billDate(p, x) })).map(x => ({ ...x, days: daysBetween(today, x.on) })).filter(x => x.days <= 3 && x.on >= p.from).sort((x, y) => x.days - y.days)
+export const dueSoon = (p: Period, today: string) => p.bills.filter(x => !x.wait && !p.paid.includes(x.id)).map(x => ({ ...x, on: billDate(p, x) })).map(x => ({ ...x, days: daysBetween(today, x.on) })).filter(x => x.days <= 3 && x.on >= p.from).sort((x, y) => x.days - y.days)
 
 // ---------- can I afford it ----------
 export function afford(p: Period, today: string, a: number, d: string) {
@@ -366,8 +389,12 @@ const arr = (x: unknown): any[] => (Array.isArray(x) ? x : [])
 const str = (x: unknown, n = 60) => String(x ?? '').slice(0, n)
 const cat = (c: unknown): Cat => (CATS.includes(c as Cat) ? (c as Cat) : 'other')
 const DATE = /^\d{4}-\d\d-\d\d$/
+const moves = (l: unknown) => arr(l).filter(x => DATE.test(x?.d) && Number.isFinite(+x.a) && +x.a).map(x => ({ id: str(x.id) || uid(), d: x.d as string, a: round(+x.a) }))
+/** 28 stitches across and 35 down makes a square, because a stitch is wider than it is tall. */
+export const PIX = { w: 28, h: 35 }
+export const okPix = (x: any) => !!x && Array.isArray(x.p) && x.p.length <= 16 && x.p.every((c: unknown) => /^#[0-9a-f]{6}$/.test(String(c))) && typeof x.s === 'string' && x.s.length === PIX.w * PIX.h && [...x.s].every((c: string) => parseInt(c, 16) < x.p.length)
 /** Reads a Purl backup, or the data saved by the first one-page Purl. Returns null when it is neither. */
-export function readBackup(text: string): { book: Book; profile?: Partial<Profile> } | null {
+export function readBackup(text: string): { book: Book; debts?: Debt[] } | null {
   let j: any
   try { j = JSON.parse(text); if (typeof j === 'string') j = JSON.parse(j) } catch { return null }
   if (!j || typeof j !== 'object') return null
@@ -379,19 +406,23 @@ export function readBackup(text: string): { book: Book; profile?: Partial<Profil
       if (!p || !DATE.test(p.start) || !DATE.test(p.end) || !DATE.test(p.from) || p.from < p.start || p.end < p.from || daysBetween(p.start, p.end) > 70) return null
       b.periods[p.start] = {
         start: p.start, end: p.end, from: p.from, income: num(p.income), save: num(p.save), already: num(p.already),
-        bills: arr(p.bills).map(x => ({ id: str(x.id) || uid(), n: str(x.n, 40), a: num(x.a), due: Math.min(28, Math.max(1, +x.due || 1)) })),
+        bills: arr(p.bills).map(x => ({ id: str(x.id) || uid(), n: str(x.n, 40), a: num(x.a), due: Math.min(28, Math.max(1, +x.due || 1)), ...(x.wait ? { wait: true } : {}), ...(x.once ? { once: true } : {}) })),
         sp: arr(p.sp).filter(s => DATE.test(s?.d) && num(s.a)).map(s => ({ id: str(s.id) || uid(), d: s.d, a: num(s.a), c: cat(s.c), n: str(s.n, 40), ...(s.by ? { by: str(s.by) } : {}), ...(['y', 'n', '-'].includes(s.w) ? { w: s.w } : {}) })),
         done: arr(p.done).filter(d => DATE.test(d)), mend: arr(p.mend).filter(d => DATE.test(d)), paid: arr(p.paid).map(x => str(x)),
         pics: Object.fromEntries(Object.entries(p.pics ?? {}).filter(([k, v]) => /^\d$/.test(k) && PATTERNS.some(x => x.id === v))) as Record<string, string>,
-        ...(arr(p.gold).length ? { gold: arr(p.gold).filter(d => DATE.test(d)) } : {}), ...(arr(p.moved).length ? { moved: arr(p.moved).filter(x => DATE.test(x?.d) && num(x.a)).map(x => ({ id: str(x.id) || uid(), d: x.d, a: num(x.a) })) } : {}),
+        ...(arr(p.gold).length ? { gold: arr(p.gold).filter(d => DATE.test(d)) } : {}), ...(arr(p.moved).length ? { moved: moves(p.moved) } : {}), ...(arr(p.ins).length ? { ins: moves(p.ins) } : {}), ...(p.tight === true ? { tight: true } : {}),
+        ...(p.owe && typeof p.owe === 'object' ? { owe: Object.fromEntries(Object.entries<any>(p.owe).filter(([, o]) => num(o?.a)).map(([k, o]) => [str(k), { a: num(o.a), used: num(o.used) }])) } : {}),
       }
     }
-    b.goals = arr(j.book.goals).filter(g => num(g?.target)).map(g => ({ id: str(g.id) || uid(), n: str(g.n, 40), target: num(g.target), c: cat(g.c), ...(DATE.test(g.by) ? { by: g.by } : {}), adds: arr(g.adds).filter(a => DATE.test(a?.d) && Number.isFinite(+a.a)).map(a => ({ id: str(a.id) || uid(), d: a.d, a: round(+a.a) })) }))
+    b.goals = arr(j.book.goals).filter(g => num(g?.target)).map(g => ({ id: str(g.id) || uid(), n: str(g.n, 40), target: num(g.target), c: cat(g.c), ...(DATE.test(g.by) ? { by: g.by } : {}), ...(g.who ? { who: str(g.who, 40) } : {}), ...(g.parts ? { parts: g.parts === 5 ? 5 : 10 } : {}), ...(arr(g.notes).length ? { notes: arr(g.notes).slice(0, 5).map(x => str(x, 120)) } : {}), ...(okPix(g.pix) ? { pix: { p: g.pix.p, s: g.pix.s } } : {}), adds: arr(g.adds).filter(a => DATE.test(a?.d) && Number.isFinite(+a.a)).map(a => ({ id: str(a.id) || uid(), d: a.d, a: round(+a.a) })) }))
     b.basket = arr(j.book.basket).filter(w => DATE.test(w?.d) && DATE.test(w.ask) && num(w.a)).map(w => ({ id: str(w.id) || uid(), n: str(w.n, 40), a: num(w.a), c: cat(w.c), d: w.d, ask: w.ask, ...(DATE.test(w.out) ? { out: w.out } : {}), ...(DATE.test(w.got) ? { got: w.got } : {}) }))
     b.days = arr(j.book.days).filter(h => DATE.test(h?.s) && DATE.test(h.d) && num(h.per)).map(h => ({ id: str(h.id) || uid(), n: str(h.n, 40), kind: str(h.kind, 10), s: h.s, d: h.d, a: num(h.a), per: +h.per, ...(h.spread ? { spread: true } : {}), ...(h.off ? { off: true } : {}) }))
+    if (num(j.book.cushion?.day)) b.cushion = { day: num(j.book.cushion.day), adds: arr(j.book.cushion.adds).filter(a => DATE.test(a?.d) && Number.isFinite(+a.a)).map(a => ({ id: str(a.id) || uid(), d: a.d, a: round(+a.a), ...(a.n ? { n: str(a.n, 40) } : {}) })) }
+    if (arr(j.book.freed).length) b.freed = arr(j.book.freed).filter(x => num(x?.a)).map(x => ({ to: str(x.to), a: num(x.a) }))
     syncDays(b)
     b.pins = arr(j.book.pins).filter(x => num(x?.a)).map(x => ({ id: str(x.id) || uid(), n: str(x.n, 40), a: num(x.a), c: cat(x.c) }))
-    return { book: b }
+    const debts: Debt[] = arr(j.debts).filter(x => num(x?.a) && num(x.part)).map(x => ({ id: str(x.id) || uid(), n: str(x.n, 40), a: num(x.a), part: num(x.part), c: cat(x.c), ...(x.monthly ? { monthly: true } : {}), paid: moves(x.paid) }))
+    return { book: b, ...(debts.length ? { debts } : {}) }
   }
   const months = Object.entries<any>(j).filter(([k, m]) => /^\d{4}-\d\d$/.test(k) && m && Array.isArray(m.sp))
   if (!months.length) return null
@@ -421,7 +452,7 @@ export function guessCat(text: string): Cat {
   for (const c of CATS) if (WORDS[c].split(' ').some(k => k && w.some(x => x === norm(k) || x === 'ال' + norm(k)))) return c
   return 'other'
 }
-const MONEY = /(?<![\p{L}])(dinars?|dt|tnd|eur|euros?|usd|dollars?|€|\$|£|gbp|pounds?|sar|riyals?|دولار|دولارات|جنيه|دينار|دنانير|دينارات|دت|ريال|يورو)(?![\p{L}])/giu
+const MONEY = /(?<![\p{L}])(dinars?|dt|tnd|eur|euros?|usd|dollars?|€|\$|£|gbp|pounds?|sar|riyals?|دولار|دولارات|جنيه|دينار|دنانير|دينارات|د\.ت\.?|دت|ريال|يورو)(?![\p{L}])/giu
 export function parseEntry(text: string): { a: number; c: Cat; n: string } {
   const s = text.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632)).replace(/٫/g, '.'), m = s.match(/\d+(?:[.,]\d+)?/)
   const n = s.replace(m?.[0] ?? '', ' ').replace(MONEY, ' ').replace(/(?<![\p{L}])(for|on|at|pour|de|a|في|على|متاع)(?![\p{L}])/giu, ' ').replace(/\s+/g, ' ').trim()

@@ -1,0 +1,84 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as L from './logic'
+import * as W from './lasting'
+import { range } from './dates'
+
+const period = (o: Partial<L.Period> = {}): L.Period => ({ start: '2027-01-01', end: '2027-01-31', from: '2027-01-01', income: 310, bills: [], save: 0, already: 0, sp: [], done: [], mend: [], paid: [], pics: {}, ...o })
+const book = (...l: L.Period[]): L.Book => ({ ...L.newBook(), periods: Object.fromEntries(l.map(p => [p.start, p])) })
+const s = (d: string, a: number, c: L.Cat = 'other'): L.Spend => ({ id: L.uid(), d, a, c, n: '' })
+const D = '2027-01-01'
+const debt = (o: Partial<L.Debt> = {}): L.Debt => ({ id: 'x', n: 'Grocer', a: 120, part: 40, c: 'food', paid: [], ...o })
+
+test('a new plan lasts exactly until its last day, and today counts as a usual day', () => {
+  const p = period(), w = W.lasts(book(p), p, D); assert.equal(w.until, '2027-01-31'); assert.equal(w.pace, 10); assert.equal(w.left, 310)
+  p.sp.push(s(D, 6)); assert.equal(W.lasts(book(p), p, D).until, '2027-01-31'); assert.ok(!W.lasts(book(p), p, D).moved)
+  p.sp.push(s(D, 20)); const x = W.lasts(book(p), p, D); assert.equal(x.until, '2027-01-29'); assert.ok(x.moved)
+})
+test('days are won by finishing cheaper days, one each at most, and a splurge costs one at most', () => {
+  const p = period({ done: range(D, '2027-01-04'), sp: [s('2027-01-01', 5), s('2027-01-02', 5), s('2027-01-04', 200)] })
+  assert.equal(W.daysWon(book(p), p, '2027-01-03'), 2); assert.equal(W.daysWon(book(p), p, '2027-01-04'), 1)
+})
+test('money needs no salary, and more money means more days', () => {
+  const p = period({ income: 0 }), b = book(p); assert.equal(W.lasts(b, p, '2027-01-10').until, null)
+  const one = W.withMoney(b, p, '2027-01-10', 220); assert.equal(one.now.until, '2027-01-31'); assert.equal(one.more, 22)
+  assert.equal(p.ins, undefined, 'looking changes nothing'); W.moneyIn(p, '2027-01-10', 220)
+  const two = W.withMoney(b, p, '2027-01-10', 30); assert.equal(two.more, 3); assert.equal(two.now.until, '2027-02-03')
+})
+test('money that arrives never changes the days before it', () => {
+  const p = period({ sp: [s('2027-01-02', 9)] }), was = L.calc(p, '2027-01-05').at['2027-01-02'].allow; W.moneyIn(p, '2027-01-05', 270)
+  const c = L.calc(p, '2027-01-05'); assert.equal(c.at['2027-01-02'].allow, was); assert.equal(c.left, 571)
+})
+test('eating less is never something to cheer for', () => {
+  const days = range('2027-01-01', '2027-01-28'), make = (c: L.Cat) => { const p = period({ sp: days.flatMap(d => [s(d, 6, 'food'), s(d, d > '2027-01-21' && c === 'cafe' ? 1 : 4, 'cafe')]) }); if (c === 'food') p.sp = p.sp.map(x => (x.c === 'food' && x.d > '2027-01-21' ? { ...x, a: 2 } : x)); return p }
+  const cafe = make('cafe'), food = make('food')
+  assert.deepEqual(W.wonBy(book(cafe), '2027-01-29'), { c: 'cafe', n: 2 }); assert.equal(W.wonBy(book(food), '2027-01-29'), null)
+})
+test('a tight month: bills can wait, no row goes over, savings rest and the streak is safe', () => {
+  const bills = [{ id: 'r', n: 'Rent', a: 300, due: 1 }, { id: 'g', n: 'Grocer', a: 40, due: 5 }, { id: 'e', n: 'Power', a: 100, due: 9 }] as L.Bill[]
+  const p = period({ income: 300, bills, save: 50, tight: true }); assert.equal(W.shortBy(p), 140); assert.equal(W.firstBill(p)?.id, 'r')
+  bills[1].wait = bills[2].wait = true; assert.equal(W.shortBy(p), 0); assert.equal(L.free(p), 0); assert.equal(L.dueSoon(p, '2027-01-08').length, 1)
+  p.sp.push(s('2027-01-02', 9)); assert.ok(L.calc(p, '2027-01-03').at['2027-01-02'].tidy)
+  const pr = L.newProfile(), b = book(p), safe = L.safeDays(b); L.showUp(pr, '2027-01-02', true, safe); L.showUp(pr, '2027-01-09', true, safe)
+  assert.equal(L.streak(pr, '2027-01-09'), 2); assert.equal(pr.spares, 1)
+  L.settle(pr, 'b', b, '2027-02-02'); L.settle(pr, 'b', b, '2027-02-02'); assert.equal(pr.claims['tight:b:2027-01-01'], 50)
+})
+test('the cat remembers a hard stretch the person came through', () => {
+  const p = period({ done: range(D, '2027-01-31'), sp: [s('2027-01-02', 288)] }), h = W.hardTime(book(p), '2027-02-05')!
+  assert.equal(h.start, D); assert.ok(h.left === 22 && h.days >= 3 && h.days <= 12)
+  p.sp.push(s('2027-01-30', 100)); assert.equal(W.hardTime(book(p), '2027-02-05'), null)
+})
+test('deposits use savings first, then the days, and give it back', () => {
+  const p = period({ save: 20 }), b = book(p); b.goals.push({ id: 'g', n: 'Bag', target: 80, c: 'fun', adds: [], parts: 5 })
+  W.deposit(b, D, D, 15, 'g'); assert.equal(p.moved, undefined)
+  const id = W.deposit(b, D, D, 15); assert.equal(p.moved![0].a, 10); assert.equal(b.cushion!.adds[0].a, 15)
+  W.undoMove(b, D, id); assert.equal(p.moved!.length, 0); assert.equal(b.cushion!.adds.length, 0)
+  W.deposit(b, D, D, 25, 'g'); assert.equal(L.calc(p, D).left, 270); W.takeOut(b, D, D, 30, 'g'); assert.equal(L.calc(p, D).left, 290); assert.equal(W.partsOf(b.goals[0]).have, 10)
+})
+test('the cushion counts in days and using it leaves the days alone', () => {
+  const p = period(), b = book(p); W.deposit(b, D, D, 20); let c = W.cushionOf(b, 10); assert.deepEqual([c.days, c.goal, c.target, c.day], [2, 3, 30, 10])
+  const left = L.calc(p, D).left; W.useCushion(b, D, 20, 'Pharmacy'); assert.equal(L.calc(p, D).left, left); c = W.cushionOf(b, 14); assert.deepEqual([c.have, c.days, c.goal, c.day], [0, 0, 1, 14])
+})
+test('debts: knots, what is promised, and payments', () => {
+  const d = debt(); assert.deepEqual(W.knots(d), { n: 3, done: 0 }); d.paid.push({ id: 'a', d: D, a: 80 }); assert.deepEqual(W.knots(d), { n: 3, done: 2 })
+  assert.equal(W.promised([d, debt({ monthly: true, a: 100 })]), 40); assert.equal(W.knots(debt({ a: 1000, part: 1 })).n, 12)
+  const m = debt({ monthly: true, a: 60, paid: [{ id: 'q', d: D, a: 40 }] }), p = period({ owe: { x: { a: 40, used: 0 } } }); assert.equal(L.calc(p, D).left, 270)
+  W.payFrom(p, m, D, 20, 'z'); assert.equal(p.moved, undefined); assert.equal(L.calc(p, D).left, 290, 'the rest of what was kept comes back')
+  const q = period(); W.payFrom(q, debt(), D, 25, 'z'); assert.equal(L.calc(q, D).left, 285)
+})
+test('a goal is knitted in parts and its notes open on the way', () => {
+  const g: L.Goal = { id: 'g', n: 'Bag', target: 80, c: 'fun', adds: [], parts: 10, notes: ['one', '', 'two'] }
+  assert.equal(W.partsOf(g).next, 8); assert.equal(W.openNote(g), null)
+  g.adds.push({ id: 'a', d: D, a: 41 }); assert.equal(W.partsOf(g).done, 5); assert.equal(W.partsOf(g).next, 7); assert.deepEqual(W.openNote(g), { text: 'one', last: false })
+  g.adds.push({ id: 'b', d: D, a: 39 }); assert.equal(W.partsOf(g).done, 10); assert.deepEqual(W.openNote(g), { text: 'two', last: true })
+})
+test('everything new survives a backup', () => {
+  const p = period({ tight: true, ins: [{ id: 'i', d: D, a: 5 }], owe: { x: { a: 40, used: 10 } }, moved: [{ id: 'm', d: D, a: -3 }], bills: [{ id: 'r', n: 'Rent', a: 300, due: 1, wait: true }] }), b = book(p), pix = { p: ['#ffffff'], s: '0'.repeat(L.PIX.w * L.PIX.h) }
+  b.cushion = { day: 10, adds: [{ id: 'c', d: D, a: 20 }, { id: 'e', d: D, a: -5, n: 'Bus' }] }; b.freed = [{ to: 'cushion', a: 40 }]
+  b.goals.push({ id: 'g', n: 'Bag', target: 80, c: 'fun', adds: [], who: 'Y', parts: 5, notes: ['hi'], pix })
+  const r = L.readBackup(JSON.stringify({ purl: 1, book: b, debts: [debt()] }))!; assert.deepEqual(r.book.periods, b.periods); assert.deepEqual(r.book.cushion, b.cushion); assert.deepEqual(r.book.freed, b.freed); assert.deepEqual(r.book.goals, b.goals); assert.deepEqual(r.debts, [debt()])
+  assert.ok(!L.okPix({ p: ['#ffffff'], s: 'z' }))
+})
+test('caring actions pay once a day each', () => {
+  const pr = L.newProfile(); L.care(pr, 'knot', D); L.care(pr, 'knot', D); L.care(pr, 'part', D); assert.equal(L.xp(pr), 20)
+})

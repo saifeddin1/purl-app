@@ -69,7 +69,7 @@ dialog{border:0;border-radius:24px;padding:0;background:var(--bg);color:var(--in
 .story{width:min(480px,calc(100vw - 16px));height:min(760px,calc(100dvh - 16px));padding:16px;background:var(--deep);color:var(--ondeep);--ink:#e6edf8;--btn:#e6edf8;--onbtn:#14233d}.story[open]{display:grid;grid-template-rows:auto auto 1fr auto}.story .icon{justify-self:end}.steps{display:flex;gap:4px}.steps i{flex:1;height:5px;border-radius:3px;background:#ffffff38}.steps .on{background:#ffc46b}.slide{display:grid;place-content:center;text-align:center;grid-template-columns:minmax(0,1fr)}.slide>div{display:grid;gap:12px;justify-items:center}.slide .tile{width:100%}.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:340px}
 
 .mini.one{grid-template-columns:minmax(0,1fr);max-width:260px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--btn);color:var(--onbtn);border-radius:26px;padding:4px 20px;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);width:max-content;min-height:50px;z-index:20;box-shadow:0 0 0 2px var(--bg)}#toast button{text-decoration:underline;padding:8px 12px}@media(max-width:820px){#toast{bottom:84px}}@media(min-width:821px){#toast{left:auto;inset-inline-start:24px;transform:none}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--btn);color:var(--onbtn);border-radius:26px;padding:4px 20px;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);width:max-content;min-height:50px;z-index:20;box-shadow:0 0 0 2px var(--bg)}.toast button{text-decoration:underline;padding:8px 12px}@media(max-width:820px){.toast{bottom:84px}}@media(min-width:821px){.toast{left:auto;inset-inline-start:24px;transform:none}}
 .landing h1,.landing h2{text-wrap:balance}.landing h2{font-size:clamp(28px,4vw,38px)}.landing .band{padding-block:clamp(44px,7vw,88px)}.landing .foot{padding-block:20px}main:has(.landing){padding-bottom:0}.cta{min-height:54px;border-radius:27px;padding:10px 26px;font-size:18px}
 .intro,.split{display:grid;gap:36px;grid-template-columns:minmax(0,1fr)}.landing .band:first-child{padding-block:clamp(20px,4vw,48px) 0}.intro .lead{font-size:18px}.hang{height:380px;overflow:hidden}.hang canvas{max-width:470px;margin:auto}
 @media(min-width:760px){.intro,.split{grid-template-columns:1fr 1fr;gap:clamp(32px,6vw,80px)}.split{align-items:center}.hang{height:600px}.pitch{align-self:center;padding-bottom:48px}.intro .hero{font-size:clamp(44px,6vw,68px)}}
@@ -109,7 +109,7 @@ dialog{border:0;border-radius:24px;padding:0;background:var(--bg);color:var(--in
 .more{width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;flex:none;color:var(--soft);font-size:22px;text-decoration:none;border-radius:50%}
 .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .acts{display:grid;gap:10px}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--alt);border-radius:24px;padding:4px}.seg button{min-height:40px;padding:4px 8px}.seg [aria-checked=true]{background:var(--surface);box-shadow:0 1px 2px #14233d26}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--alt);border-radius:24px;padding:4px}.seg button{min-height:40px;padding:4px 8px}.seg [aria-checked=true]{background:light-dark(var(--surface),#3a4c6b);box-shadow:0 1px 2px #14233d26}
 .curs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.curs button{display:grid;justify-items:center;align-content:center;min-height:64px;border-radius:16px;background:var(--field);box-shadow:inset 0 0 0 1.5px var(--alt)}.curs b{font:800 22px/1.2 "Bricolage Grotesque","Alexandria",sans-serif}.curs span{font-size:12px;opacity:.85}.curs [aria-checked=true]{background:var(--deep);color:var(--ondeep);box-shadow:none}.curs.many{grid-template-columns:repeat(4,minmax(0,1fr))}
 .swatches{display:flex;gap:12px;flex-wrap:wrap}.swatches .dot{box-shadow:inset 0 0 0 1.5px var(--line)}.dot[aria-checked=true]{outline:3px solid var(--ink);outline-offset:3px}
 .stepper{display:flex;align-items:center;background:var(--field);border-radius:24px;box-shadow:inset 0 0 0 1.5px var(--alt);flex:none}.stepper button{padding:0;width:44px;font-size:20px}.stepper output{min-width:28px;text-align:center;font-weight:700}
@@ -162,3 +162,30 @@ dialog{border:0;border-radius:24px;padding:0;background:var(--bg);color:var(--in
 .says p,.cat p{line-height:1.55}:lang(ar) :is(.says p,.cat p,.small,.soft){line-height:1.8}
 .it{min-height:56px;padding-block:6px}.it span small{display:block;margin-top:2px}
 .pref{min-height:58px}.pref>span:first-child{line-height:1.4}
+
+/* ---------- days won, the cushion, debts, goals and tight months ---------- */
+.lasts{gap:14px}.lastrow{display:flex;align-items:center;gap:12px}.lastrow>div:first-child{flex:1;min-width:0;display:grid;gap:4px}
+.lasts #can{font-size:clamp(38px,11vw,54px);line-height:1.08;letter-spacing:-.02em;overflow-wrap:break-word}.lasts #can.mid{font-size:clamp(28px,8.4vw,50px)}.lasts #can.long{font-size:clamp(26px,7.4vw,36px);line-height:1.15}:lang(ar) .lasts #can{line-height:1.35;letter-spacing:0}
+.woolball{flex:none;display:grid;place-items:center}.woolball>div{transition:width .4s}.woolball svg{display:block;width:100%}
+.hero-card .note{background:#ffffff17;border-radius:16px;padding:12px 16px}.hero-card .won{color:#ffd58a;font-weight:700;font-size:16px;text-decoration:none}
+.page .tag{box-shadow:none;border:0;justify-self:start;min-height:0;background:light-dark(#fff3d6,#4a3a14);color:light-dark(#6b4a08,#ffdf9a);font-weight:700;font-size:13px;line-height:1.5;border-radius:14px;padding:4px 12px}.page button.tag{padding-block:8px;border-radius:18px}
+.tightcard h1{font-size:28px;line-height:1.2}:lang(ar) .tightcard h1{line-height:1.5}.panel>.wide,.form>.wide,.sheet>.wide,a.wide{justify-self:stretch;justify-content:center;min-height:52px;border-radius:26px;text-align:center}.tightcard>.text{justify-self:center}
+.goldnote{font-size:15px;padding:0 4px}.goldnote b{color:light-dark(#7a5207,#ffd58a)}
+.opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.opts button{min-height:56px;border-radius:18px;padding:4px;background:var(--surface);font:800 20px "Bricolage Grotesque","Alexandria",sans-serif}.opts [aria-pressed=true]{background:var(--btn);color:var(--onbtn)}
+.amount input{flex:1;width:0;min-width:0;background:none;box-shadow:none!important;height:56px;font-size:20px;font-weight:600}.sheet .amount,.form .amount{padding-inline:12px}
+.centre{justify-items:center;text-align:center}.centre .gain{color:#ffd58a;font-weight:700}
+.quiet{background:light-dark(var(--surface-2),#34455f)}.asked{background:light-dark(#1d7267,#2a9484);color:#fff}
+.sort{gap:0;padding-block:4px}.sort>div{display:flex;align-items:center;gap:10px;min-height:64px}.sort>div+div{border-top:1px solid var(--line)}.sort>div>span{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}.sort small{display:block;font-weight:500;color:var(--soft);font-size:14px}.sort button{flex:none}
+.bubble{background:var(--field);border-radius:24px;border-end-start-radius:6px;padding:16px 18px;display:grid;gap:10px;justify-items:start}
+.stack{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.stack>.text{justify-self:start}.lead0{padding:0 2px}.lead0 h2{font-size:23px}
+.debt h2{flex:1;min-width:0;overflow-wrap:anywhere}.debt .row>p{flex:1}.debt .row>button.quiet{flex:none}.strand{display:block;width:100%}.strand path{fill:none;stroke-linecap:round;stroke-linejoin:round}[dir=rtl] .strand{transform:scaleX(-1)}
+.pick{width:100%;display:flex;align-items:center;gap:14px;text-align:start;background:var(--surface);border-radius:20px;padding:12px 16px}.pick>span:first-child{width:40px;flex:none}.pick svg{display:block}.pick small{display:block;font-weight:500;color:var(--soft);font-size:14px}.free .bigball{width:140px}
+.cushart{position:relative;aspect-ratio:314/178;background:light-dark(#c9e2dc,#1d3f3a);border-radius:20px;overflow:hidden}.cushart>svg{position:absolute;inset:0;width:100%;height:100%}.cushart>div{position:absolute;left:50%;top:3%;width:50%;transform:translateX(-50%)}.cushart>div svg{display:block;width:100%}.cushart [fill="#14233d26"]{display:none}
+.parts{display:flex;gap:5px}.parts i{flex:1;height:12px;border-radius:6px;background:var(--line)}
+.goalcard{display:flex;align-items:center;gap:16px;text-align:start;padding:14px;font-weight:500}.goalcard .goalart{width:112px;flex:none}.goalcard>span{flex:1;min-width:0;display:grid;gap:8px}.goalcard .big{font-size:19px;overflow-wrap:anywhere}.goalcard small{font-size:14px;color:var(--soft)}
+.goalart{border-radius:16px;overflow:hidden}.goalart canvas{display:block}.goalart.small{width:180px}.sheet>.goalart{width:min(100%,380px);justify-self:center;border-radius:24px}
+.daynote{background:light-dark(#fff3d6,#4a3a14);color:light-dark(#3d2a05,#ffefc9);border-radius:20px;padding:14px 18px}.daynote small{font-weight:700;color:light-dark(#6b4a08,#ffd58a)}.daynote p{font:600 18px/1.45 "Bricolage Grotesque","Alexandria",sans-serif;margin-top:4px}
+.shopline{font-weight:700;color:inherit}#newgoal details input{margin-top:8px}
+.halves{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cushhead{align-items:flex-start}
+/* In a sheet the main button sits at the bottom, so the message goes to the top. */
+dialog .toast{top:calc(16px + env(safe-area-inset-top));bottom:auto}

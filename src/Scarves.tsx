@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { COL, calc, sorted, story, type Look, type Period } from '../shared/logic'
 import { paintScarf, paintSwatch, setup, type Geo } from './knit'
 import { app, book, changeBook, profile, toast, useApp } from './store'
-import { dMonth, dMonthYear, dShort, lang, money, t } from './i18n'
+import { comma, dMonth, dMonthYear, dShort, lang, money, t } from './i18n'
 import { Ball, Knit, Modal, PatternArt, saveFile } from './ui'
-import { deck, current, slotOf } from '../shared/logic'
+import { deck, current, slotOf, stitches, streak } from '../shared/logic'
 import { seasonPatterns } from '../shared/patterns'
 import { visit } from './route'
 import { PlanForm } from './Plan'
@@ -39,7 +39,7 @@ export async function shareImage(kind: 'scarf' | 'blanket', ps: Period[], title:
     let w = 620; paintScarf(c, p, C, { look, width: w, chart: false, labels: false, R: 2 }); const h = c.height / 2
     if (h > want) { w = Math.round(w * want / h); } else if (h < 620) w = Math.min(900, Math.round(w * 620 / h))
     paintScarf(c, p, C, { look, width: w, chart: false, labels: false, R: 2 }); const y = 190 + Math.max(0, (want - c.height / 2) / 2)
-    g.drawImage(c, (W - w) / 2, y, w, c.height / 2); const names = [...new Set(C.pics.map(z => t('p_' + z.id)))].join(lang() === 'ar' ? '، ' : ', ')
+    g.drawImage(c, (W - w) / 2, y, w, c.height / 2); const names = [...new Set(C.pics.map(z => t('p_' + z.id)))].join(comma())
     if (names) { font(38, 600); g.fillText(names, W / 2, 1262) }
   }
   font(34, 600); g.globalAlpha = .75; g.fillText(t('madeWith'), W / 2, 1318)
@@ -52,17 +52,21 @@ function ShareModal({ make, onClose, name }: { make: (() => Promise<Blob>) | nul
   return <Modal open={!!make} onClose={onClose} title={t('share')}><p className="soft">{t('shareHint')}</p>{img && <img className="shot" src={img.url} alt={t('share')} />}<div className="row">{can && <button className="pri" onClick={() => navigator.share({ files: [file!] }).catch(() => {})}>{t('share')}</button>}<button className={can ? 'line' : 'pri'} disabled={!img} onClick={() => saveFile(img!.blob, name)}>{t('download')}</button></div></Modal>
 }
 
+const Stat = ({ n, l, id, open }: { n: number; l: string; id?: string; open: () => void }) => <button type="button" className="stat" id={id} onClick={open}><b>{n}</b>{l}</button>
 export function Scarves() {
   const s = useApp(), b = book(), pr = profile(), list = sorted(b), years = [...new Set(list.map(yearOf))].sort().reverse()
   const [open, setOpen] = useState<string | null>(null), [tell, setTell] = useState<string | null>(null), [plan, setPlan] = useState<string | null>(null), [sure, setSure] = useState(false), [pull, setPull] = useState<string | null>(null), [share, setShare] = useState<{ make: () => Promise<Blob>; name: string } | null>(null)
-  const p = open ? b.periods[open] : null
+  const p = open ? b.periods[open] : null, [info, setInfo] = useState(false)
   const now = current(b, s.today), rest = list.filter(q => q.start !== now?.start)
   return <div className="page scarfpage">
       <h1>{t('drawer')}</h1>
+      <div className="stats"><Stat n={streak(pr, s.today)} l={t('streakL')} id="streak" open={() => setInfo(true)} /><Stat n={pr.spares} l={t('sparesL')} open={() => setInfo(true)} /><Stat n={now ? calc(now, s.today).needles : 0} l={t('needlesL')} id="needles" open={() => setInfo(true)} /></div>
+      <a className="shopline" href="/shop">{t('shopLine', { n: stitches(pr) })}</a>
+      <Modal open={info} onClose={() => setInfo(false)} title={t('howStreaks')}><p>{t('rules')}</p></Modal>
       {!list.length && <p>{t('noScarf')}</p>}
       {now && <Current p={now} onStory={() => setTell(now.start)} onPull={() => setPull(now.start)} onPlan={() => setPlan(now.start)} onShare={() => setShare({ make: () => shareImage('scarf', [now], t('myScarf', { m: month(now) })), name: `purl-${now.start}.png` })} />}
       {rest.length > 0 && <h2>{t('earlier')}</h2>}
-      <div className="cards scarves">{rest.map(q => { const C = calc(q, s.today); return <button key={q.start} className="card" onClick={() => { setSure(false); setOpen(q.start) }}><Knit className="swatch" deps={[q, pr.look, s.today]} draw={(cv, w) => { const { g, R } = setup(cv, w, w * 1.15); cv.style.height = w * 1.15 + 'px'; paintSwatch(g, R, q, s.today, pr.look, 0, 0, w, w * 1.15) }} /><span className="cname">{label(q)}</span><small>{t('pictures', { n: C.pics.length })}, {t('kept', { a: money(C.left, b.cur) })}</small></button> })}</div>
+      <div className="cards scarves">{rest.map(q => { const C = calc(q, s.today); return <button key={q.start} className="card" onClick={() => { setSure(false); setOpen(q.start) }}><Knit className="swatch" deps={[q, pr.look, s.today]} draw={(cv, w) => { const { g, R } = setup(cv, w, w * 1.15); cv.style.height = w * 1.15 + 'px'; paintSwatch(g, R, q, s.today, pr.look, 0, 0, w, w * 1.15) }} /><span className="cname">{label(q)}</span><small>{t('pictures', { n: C.pics.length })}{comma()}{t('kept', { a: money(C.left, b.cur) })}</small></button> })}</div>
     {years.map(y => { const ps = list.filter(q => yearOf(q) === y); return <section className="blanket panel" key={y}><div><h2>{t('blanket', { y })}</h2><p>{t('blanketHint')}</p><p className="num mid" dir="ltr">{ps.length} / 12</p><button className="line" onClick={() => setShare({ make: () => shareImage('blanket', ps, t('myBlanket', { y })), name: `purl-${y}.png` })}>{t('share')}</button></div>
       <Knit label={t('blanket', { y })} deps={[b, pr.look, s.today, pr.lang]} draw={(cv, w) => { const h = w * .762, { g, R } = setup(cv, w, h); paintBlanket(g, R, ps, s.today, pr.look, 0, 0, w) }} /></section> })}
     <Modal open={!!p && !tell && !share && !plan && !pull} onClose={() => setOpen(null)} title={p ? label(p) : ''}>{p && <><Knit className="scarf" label={label(p)} deps={[p, pr.look]} draw={(cv, w) => { paintScarf(cv, p, calc(p, s.today), { look: pr.look, width: Math.min(w, 420), chart: false }) }} />
@@ -81,7 +85,7 @@ function Current({ p, onStory, onShare, onPull, onPlan }: { p: Period; onStory: 
   const slot = slotOf(p, s.today < p.end ? s.today : p.end), picId = p.pics[slot.w], caption = !slot.full ? t('border') : t('knitting', { p: t('p_' + (picId ?? 'star')), n: slot.pos + 1 })
   const canSwap = slot.full && !C.days.slice(slot.w * 7, slot.w * 7 + 7).some(d => d.closed)
   return <section className="panel current">
-    <div><h2>{label(p)}</h2><p className="soft small">{t('onNeedles')} · {t('pictures', { n: C.pics.length })}, {t('kept', { a: money(C.left, b.cur) })}</p></div>
+    <div><h2>{label(p)}</h2><p className="soft small">{t('onNeedles')} · {t('pictures', { n: C.pics.length })}{comma()}{t('kept', { a: money(C.left, b.cur) })}</p></div>
     <p className="soft" id="cap">{caption}{canSwap && <button className="text" id="swap" onClick={() => setPics(true)}>{t('changePic')}</button>}</p>
     <Knit className="scarf" label={caption} deps={[p, s.today, pr.look]} draw={(cv, w) => { geo.current = paintScarf(cv, p, C, { look: pr.look, width: Math.min(w, 470) }) }} onClick={e => { const g = geo.current; if (!g) return; const y = e.nativeEvent.offsetY - g.y0, i = g.top - Math.floor(y / g.dh); if (y >= 0 && i >= 0 && i <= g.top) visit('/today?d=' + g.days[i].d) }} />
     <div className="row"><button className="pri" onClick={onStory}>{t('story')}</button><button className="line" onClick={onShare}>{t('share')}</button><button className="line" onClick={onPlan}>{t('editPlan')}</button>{p.sp.length > 0 && <button className="line" onClick={onPull}>{t('pull')}</button>}</div>

@@ -3,7 +3,7 @@ import type { Look } from '../shared/logic'
 import { pattern } from '../shared/patterns'
 import { CREAM, baseColor, paintGrid } from './knit'
 import { allCurrencies, sym, t } from './i18n'
-import { toast } from './store'
+import { set, toast, useApp } from './store'
 
 /** A canvas that repaints when its box, the theme, the fonts or `deps` change. */
 export function Knit({ draw, deps, label, className, onClick }: { draw: (cv: HTMLCanvasElement, w: number) => void; deps: unknown[]; label?: string; className?: string; onClick?: (e: React.MouseEvent<HTMLCanvasElement>) => void }) {
@@ -23,11 +23,16 @@ export function PatternArt({ id, look, dim }: { id: string; look: Look; dim?: bo
 }
 export const Ball = ({ c }: { c: string }) => <svg viewBox="0 0 52 52" aria-hidden="true"><path d="M40 42q9 6 11-2" fill="none" stroke={c} strokeWidth="3" strokeLinecap="round" /><circle cx="25" cy="26" r="20" fill={c} /><path d="M8 17q15 3 24 28M14 10q17 6 24 31M23 6q15 6 21 24M6 30q12-17 32-19M9 37q12-18 34-16M16 43q12-15 28-14" fill="none" stroke="#fff" strokeOpacity=".42" strokeWidth="1.8" strokeLinecap="round" /></svg>
 
+/** The last thing that happened, with a way back. An open sheet covers the page, so it shows its own copy. */
+export function Toast() {
+  const { toast: x } = useApp()
+  return x && <div className="toast" role="status" key={x.k}><span>{x.t}</span>{x.undo && <button type="button" onClick={() => { set({ toast: null }); x.undo!() }}>{t('undo')}</button>}</div>
+}
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
   return <dialog ref={ref} className={wide ? 'wide' : ''} onClose={onClose} onClick={e => { if (e.target === ref.current) onClose() }} aria-label={title}>
-    {open && <div className="sheet"><div className="row between"><h2>{title}</h2><button className="icon" onClick={onClose} aria-label={t('close')}>×</button></div>{children}</div>}
+    {open && <div className="sheet"><div className="row between"><h2>{title}</h2><button className="icon" onClick={onClose} aria-label={t('close')}>×</button></div>{children}</div>}{open && <Toast />}
   </dialog>
 }
 export function useDraft(ref: RefObject<HTMLInputElement | null>) { return () => { ref.current?.focus(); ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) } }

@@ -56,7 +56,7 @@ c('s','PUT','/admin/users/'+ida,{'blocked':False});np=c('s','POST',f'/admin/user
 c('s','PUT','/admin/users/'+ida,{'role':'super',**P});ok('promoted',c('a','GET','/admin')[0]==200);c('s','PUT','/admin/users/'+ida,{'role':'',**P});ok('demoted',c('a','GET','/admin')[0]==403)
 ok('add account',c('s','POST','/admin/users',{'name':'Cy','email':'cy@example.com'})[0]==200 and c('s','POST','/admin/users',{'name':'Cy','email':'CY@example.com'})[0]==409)
 c('s','PUT','/admin/settings',{'signups':False,'banner':'Hello all','keep':3});ok('sign-up closed',c('x','POST','/register',{**A,'email':'x@example.com'})==(403,{'error':'closed'}));ok('announcement reaches people',c('a','GET','/me')[1]['banner']=='Hello all')
-cur={'list':[{'code':'SAR','sym':'ر.س','name':'Riyal'},{'code':'TND','sym':'دت','name':'Dinar'}],'def':'SAR'}
+cur={'list':[{'code':'SAR','sym':'ر.س','name':'Riyal'},{'code':'TND','sym':'د.ت','name':'Dinar'}],'def':'SAR'}
 ok('currencies start with the three defaults',[x['code'] for x in c('a','GET','/me')[1]['currencies']['list']]==['TND','USD','EUR'])
 ok('normal user cannot set currencies',c('a','PUT','/admin/settings',{'currencies':cur})[0]==403)
 ok('bad currency list refused',c('s','PUT','/admin/settings',{'currencies':{'list':[],'def':'SAR'}})[0]==400)

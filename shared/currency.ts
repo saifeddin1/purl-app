@@ -3,7 +3,7 @@ export interface Currency { code: string; sym: string; name: string }
 export interface Currencies { list: Currency[]; def: string }
 
 export const DEFAULT_CURRENCIES: Currencies = {
-  list: [{ code: 'TND', sym: 'دت', name: 'Tunisian dinar' }, { code: 'USD', sym: '$', name: 'US dollar' }, { code: 'EUR', sym: '€', name: 'Euro' }],
+  list: [{ code: 'TND', sym: 'د.ت', name: 'Tunisian dinar' }, { code: 'USD', sym: '$', name: 'US dollar' }, { code: 'EUR', sym: '€', name: 'Euro' }],
   def: 'TND',
 }
 
@@ -21,7 +21,7 @@ export function checkCurrencies(v: unknown): Currencies | null {
   return list.some(c => c.code === def) ? { list, def } : null
 }
 
-/** A symbol written in Arabic, such as دت, is for Arabic readers. Everyone else reads the code. */
+/** A symbol written in Arabic, such as د.ت, is for Arabic readers. Everyone else reads the code. */
 export const shownAs = (code: string, sym: string, lang: string) => (lang !== 'ar' && /\p{Script=Arabic}/u.test(sym) ? code : sym)
 /** A code the admin has removed still shows as something sensible. */
 export const symbolOf = (code: string, all: Currencies, lang: string) => shownAs(code, all.list.find(c => c.code === code)?.sym ?? DEFAULT_CURRENCIES.list.find(c => c.code === code)?.sym ?? code, lang)

@@ -4,7 +4,8 @@ import { feasts } from '../shared/patterns'
 import { COL, WAIT, askWorth, calc, endDay, guessCat, firstAsk, keptBy, letGo, newWish, num, planDay, pullOut, putAside, round, spare, story, syncDays, uid, waitingFor, warning, worth, type BigDay, type Book, type Cat, type Period, type Spend, type Wish } from '../shared/logic'
 import { paintScarf } from './knit'
 import { act, app, book, changeBook, profile, set, toast, useApp } from './store'
-import { dDay, dShort, money, sym, t } from './i18n'
+import { dDay, dMonth, dShort, money, sym, t, tn } from './i18n'
+import { hardTime, wonBy } from '../shared/lasting'
 import { CatArt, type Mood } from './cat'
 import { meow } from './meow'
 import { isDark } from './theme'
@@ -16,26 +17,27 @@ const wishName = (w: { n: string; c: Cat }) => w.n || t(w.c)
 // ---------- what the cat has to say: one thing at a time ----------
 const HUSH = 'purl-hush'
 const hushed = (k: string) => { try { return localStorage.getItem(HUSH + k) === app().today } catch { return false } }
-/** The cat's card already says when the money runs out, so the line above it stays quiet. */
-export const outOnCard = (p: Period, today: string) => !hushed('out') && (hushed('big') || !p.big?.some(h => h.d === today && !h.off && h.a > 0))
 export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: Change; onHush: () => void; idle: React.ReactNode; mood: Mood }) {
-  const s = useApp(), b = book(), pr = profile(), m = (n: number) => money(n, b.cur), [won, setWon] = useState<Wish | null>(null)
+  const s = useApp(), b = book(), pr = profile(), m = (n: number) => money(n, b.cur), [kept, setKept] = useState<Wish | null>(null)
   const hush = (k: string) => { try { localStorage.setItem(HUSH + k, s.today) } catch { /* private mode */ } onHush() }
   const ok = (k: string) => <button className="line" onClick={() => hush(k)}>{t('ok')}</button>
   const card = (text: string, buttons: React.ReactNode, key?: string) => <div className="says panel" id="says"><span className="face"><CatArt mood={mood === 'sleep' ? 'idle' : mood} scarf={null} /></span><div><p><b>{pr.cat || t('theCat')}</b> {text}</p><div className="row">{buttons}</div></div>{key && <button className="more" aria-label={t('dismiss')} title={t('dismiss')} onClick={() => hush(key)}>×</button>}</div>
 
-  const goals = b.goals.filter(g => g.adds.reduce((x, y) => x + y.a, 0) < g.target).slice(0, 3), room = won ? Math.min(won.a, spare(p, s.today)) : 0
-  if (won && goals.length && room > 0) return card(t('keptAsk', { a: m(room) }), <>{goals.map(g => <button key={g.id} className="line" onClick={() => {
+  const goals = b.goals.filter(g => g.adds.reduce((x, y) => x + y.a, 0) < g.target).slice(0, 3), room = kept ? Math.min(kept.a, spare(p, s.today)) : 0
+  if (kept && goals.length && room > 0) return card(t('keptAsk', { a: m(room) }), <>{goals.map(g => <button key={g.id} className="line" onClick={() => {
     const id = uid(), k = p.start, d = s.today
-    act(q => { q.goals.find(x => x.id === g.id)?.adds.push({ id, d, a: room }); (q.periods[k].moved ??= []).push({ id, d, a: room }) }); setWon(null)
+    act(q => { q.goals.find(x => x.id === g.id)?.adds.push({ id, d, a: room }); (q.periods[k].moved ??= []).push({ id, d, a: room }) }); setKept(null)
     toast(t('tAdded', { a: m(room) }), () => changeBook(q => { const z = q.goals.find(x => x.id === g.id); if (z) z.adds = z.adds.filter(x => x.id !== id); const o = q.periods[k]; if (o?.moved) o.moved = o.moved.filter(x => x.id !== id) }))
-  }}>{g.n}</button>)}<button className="text" onClick={() => setWon(null)}>{t('xKeepIt')}</button></>)
+  }}>{g.n}</button>)}<button className="text" onClick={() => setKept(null)}>{t('xKeepIt')}</button></>)
 
   const big = p.big?.find(h => h.d === s.today && !h.off && h.a > 0)
   if (big && !hushed('big')) return card(t(big.spread ? 'bigSpread' : 'bigToday', { n: big.n, a: m(big.a) }), ok('big'))
 
-  const warn = warning(b, p, s.today)
-  if (warn?.kind === 'out' && !hushed('out')) return card(t('warnOut', { p: m(warn.pace), d: dShort(warn.d), e: dShort(p.end) }), ok('out'))
+  // In a tight month the cat only stays close: no questions about past purchases, no warnings.
+  if (p.tight) {
+    if (hushed('tight')) return <>{idle}</>
+    const h = hardTime(b, s.today); return card(h ? t('hardTime', { m: dMonth(+h.start.slice(8) > 15 ? addDays(h.start, 20) : h.start), a: m(h.left), n: h.days }) : t('tightCat'), ok('tight'))
+  }
 
   const q = hushed('worth') ? null : askWorth(b, s.today)
   if (q) {
@@ -43,8 +45,10 @@ export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: 
     return card(t('worthAsk', { n: wishName({ n: q.s.n ?? '', c: q.s.c }), a: m(q.s.a), d: dShort(q.s.d) }), <><button className="line" onClick={() => say('y')}>{t('yes')}</button><button className="line" onClick={() => say('n')}>{t('no')}</button><button className="text" onClick={() => say('-')}>{t('notSure')}</button></>, 'worth')
   }
   const w = waitingFor(b).find(x => x.ask <= s.today)
-  if (w) return card(t('wishAsk', { n: wishName(w), a: m(w.a) }), <WishButtons w={w} change={change} onKept={setWon} later />)
+  if (w) return card(t('wishAsk', { n: wishName(w), a: m(w.a) }), <WishButtons w={w} change={change} onKept={setKept} later />)
+  const warn = warning(b, p, s.today), won = wonBy(b, s.today)
   if (warn?.kind === 'day' && !hushed('day')) return card(t('warnDay', { d: dDay(s.today), u: m(warn.usual), a: m(warn.allow) }), ok('day'))
+  if (won && !hushed('won')) return card(tn('catWon', won.n, { c: t(won.c) }), ok('won'))
   if (pr.skeins > 0 && !hushed('skein')) return card(t('skeinNudge'), <a className="btn pri" href="/shop">{t('toShop')}</a>, 'skein')
   return <>{idle}</>
 }

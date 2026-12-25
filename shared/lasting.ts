@@ -1,0 +1,138 @@
+import { addDays, daysBetween } from './dates'
+import { billsOf, calc, free, round, sorted, uid, type Book, type Cat, type Day, type Debt, type Goal, type Period } from './logic'
+
+const EPS = 1e-6, sum = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
+/** A friendly amount near `x`, such as 5, 20 or 60. */
+export function nice(x: number) {
+  if (!(x > 0)) return 0
+  const m = 10 ** Math.floor(Math.log10(x)), f = x / m
+  return round([1, 2, 3, 4, 5, 6, 8, 10].reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a)) * m)
+}
+
+// ---------- how long the money lasts ----------
+/** Every finished day of the book before today, oldest first. */
+const history = (b: Book, today: string) => sorted(b).reverse().flatMap(p => calc(p, today).days).filter(x => x.closed && x.d < today)
+/** What a day had when the month, or its first money, came in. It stays put, so later money adds days instead of bigger days. */
+function basePace(p: Period) {
+  let have = free(p), from = p.from
+  for (const i of [...(p.ins ?? [])].sort((x, y) => (x.d < y.d ? -1 : 1))) { if (have > 0) break; have += i.a; from = i.d }
+  return have > 0 ? have / (daysBetween(from, p.end) + 1) : 0
+}
+/** Usual spending over the last four weeks. The most expensive day is left out, so one big purchase never sets the pace. */
+function paceAt(hist: Day[], p: Period, day: string) {
+  const l = hist.filter(x => x.d < day && daysBetween(x.d, day) <= 28).map(x => x.spent).sort((x, y) => x - y).slice(0, -1)
+  const m = l.length >= 4 ? l.reduce((s, x) => s + x, 0) / l.length : 0
+  return m > 0 ? m : basePace(p)
+}
+export const usualPace = (b: Book, p: Period, today: string) => round(paceAt(history(b, today), p, today))
+
+export interface Lasts { until: string | null; n: number; left: number; pace: number; ref: number; spent: number; moved: boolean }
+/** The last day the money reaches at the usual pace. Today counts as a usual day until it is finished or turns out bigger. */
+export function lasts(b: Book, p: Period, today: string, extra?: { d: string; a: number; c: Cat }): Lasts {
+  const c = calc(p, today, extra), x = c.at[today], pace = usualPace(b, p, today), spent = x?.spent ?? 0, left = round(c.left), start = left + spent
+  const reach = (used: number) => Math.max(0, Math.min(400, Math.floor((start - used) / pace + EPS)))
+  const none = left <= .005 || pace <= 0, n = none ? 0 : reach(x?.closed ? spent : Math.max(spent, pace))
+  return { until: none ? null : addDays(today, n), n, left, pace, ref: Math.min(pace, x?.allow ?? pace), spent, moved: !none && n < reach(pace) }
+}
+/** Days gained this month by spending less than usual. One day never wins or costs more than one. */
+export function daysWon(b: Book, p: Period, today: string) {
+  const c = calc(p, today), hist = history(b, today)
+  const n = c.days.filter(x => x.closed && x.d <= today).reduce((s, x) => { const u = paceAt(hist, p, x.d); return u > 0 ? s + Math.max(-1, (u - x.spent) / u) : s }, 0)
+  return Math.max(0, Math.floor(n + EPS))
+}
+/** The wool that won days this past week. Eating less, or paying less for the home, is never something to cheer for. */
+export function wonBy(b: Book, today: string): { c: Cat; n: number } | null {
+  const h = history(b, today), now = h.filter(x => daysBetween(x.d, today) <= 7), old = h.filter(x => { const n = daysBetween(x.d, today); return n > 7 && n <= 28 })
+  if (now.length < 5 || old.length < 10) return null
+  const avg = (l: Day[], c?: Cat) => l.reduce((s, x) => s + sum(x.items.filter(i => !c || i.c === c)), 0) / l.length, pace = avg(old)
+  if (!pace || avg(now) >= pace || avg(now, 'food') < avg(old, 'food') * .85) return null
+  const top = (['cafe', 'fun', 'move'] as Cat[]).map(c => ({ c, n: Math.floor((avg(old, c) - avg(now, c)) * 7 / pace + EPS) })).sort((x, y) => y.n - x.n)[0]
+  return top.n > 0 ? top : null
+}
+
+// ---------- money came in ----------
+export const moneyIn = (p: Period, today: string, a: number, id = uid()) => { (p.ins ??= []).push({ id, d: today, a: round(a) }); return id }
+/** What the date becomes, and how many days that adds. */
+export function withMoney(b: Book, p: Period, today: string, a: number) {
+  const q = structuredClone(p), c: Book = { ...b, periods: { ...b.periods, [p.start]: q } }, was = lasts(b, p, today); moneyIn(q, today, a)
+  const now = lasts(c, q, today); return { now, more: !now.until ? 0 : was.until ? now.n - was.n : now.n + 1 }
+}
+export function quickAmounts(pace: number) { const l = pace > 0 ? [...new Set([1.5, 3, 4, 7].map(k => nice(pace * k)))] : []; return l.length === 4 ? l : [20, 40, 60, 100] }
+
+// ---------- a tight month ----------
+/** What the bills need beyond the money there is. Bills that wait are out of the sum. */
+export const shortBy = (p: Pick<Period, 'income' | 'bills' | 'already'> & { ins?: { a: number }[] }) => round(Math.max(0, billsOf(p) + p.already - p.income - sum(p.ins ?? [])))
+/** The biggest unpaid bill is the one to protect, as long as the money covers it. */
+export function firstBill(p: Period) { const b = p.bills.filter(x => !p.paid.includes(x.id)).sort((x, y) => y.a - x.a)[0]; return b && !b.wait && b.a <= p.income + sum(p.ins ?? []) + EPS ? b : null }
+/** An earlier stretch with very little left that the person came through. */
+export function hardTime(b: Book, today: string): { start: string; left: number; days: number } | null {
+  let best: { start: string; left: number; days: number; r: number } | null = null
+  for (const p of sorted(b).filter(p => p.end < today && p.sp.length)) {
+    const c = calc(p, today), plan = basePace(p); if (c.left < 0 || !plan) continue
+    c.days.forEach((x, i) => { const days = c.N - 1 - i, r = x.after / days / plan; if (days >= 3 && days <= 12 && x.after > 0 && r < .6 && (!best || r < best.r)) best = { start: p.start, left: round(x.after), days, r } })
+  }
+  return best
+}
+
+// ---------- savings, and where a deposit comes from ----------
+/** Savings of this month that no goal or cushion has taken yet. */
+function savingsLeft(b: Book, p: Period) {
+  const l = [...b.goals.flatMap(g => g.adds), ...(b.cushion?.adds ?? []).filter(x => x.a > 0)].filter(x => x.d >= p.start && x.d <= p.end), ids = new Set(l.map(x => x.id))
+  return Math.max(0, (p.tight ? 0 : p.save) - sum(l) + sum((p.moved ?? []).filter(m => ids.has(m.id))))
+}
+/** The part of a deposit that this month's savings don't cover, so it comes off the days. */
+export const fromDays = (b: Book, p: Period, a: number) => round(Math.max(0, a - savingsLeft(b, p)))
+/** Puts money into a goal, or into the cushion when there is no goal id. */
+export function deposit(b: Book, key: string, today: string, a: number, goal?: string, id = uid()) {
+  const p = b.periods[key], m = p ? fromDays(b, p, a) : 0
+  if (goal) b.goals.find(g => g.id === goal)?.adds.push({ id, d: today, a: round(a) })
+  else { const u = p ? usualPace(b, p, today) : 0; b.cushion ??= { day: 0, adds: [] }; if (sum(b.cushion.adds) <= .005 || !b.cushion.day) b.cushion.day = dayPrice(u || a); b.cushion.adds.push({ id, d: today, a: round(a) }) }
+  if (m > 0) (p.moved ??= []).push({ id, d: today, a: m })
+  return id
+}
+/** Takes money out of a goal. What had come off the days this month goes back to them. */
+export function takeOut(b: Book, key: string, today: string, a: number, goal: string, id = uid()) {
+  const g = b.goals.find(x => x.id === goal), p = b.periods[key]; if (!g) return id
+  const ids = new Set(g.adds.map(x => x.id)), back = round(Math.min(a, Math.max(0, sum((p?.moved ?? []).filter(m => ids.has(m.id))))))
+  g.adds.push({ id, d: today, a: -round(a) }); if (back > 0) (p.moved ??= []).push({ id, d: today, a: -back })
+  return id
+}
+/** Undoes a deposit, a withdrawal, or a use of the cushion. */
+export function undoMove(b: Book, key: string, id: string) {
+  for (const g of b.goals) g.adds = g.adds.filter(x => x.id !== id)
+  if (b.cushion) b.cushion.adds = b.cushion.adds.filter(x => x.id !== id)
+  const p = b.periods[key]; if (p?.moved) p.moved = p.moved.filter(x => x.id !== id)
+}
+
+// ---------- the cushion ----------
+const STAGES = [1, 3, 7]
+const dayPrice = (pace: number) => Math.max(.5, pace >= 10 ? Math.round(pace) : Math.round(pace * 2) / 2)
+export function cushionOf(b: Book, pace: number) {
+  const have = round(sum(b.cushion?.adds ?? [])), day = (have > .005 && b.cushion?.day) || dayPrice(pace || 5), days = Math.floor(have / day + EPS), goal = STAGES.find(g => g > days) ?? 7
+  return { have, day, days, goal, target: round(goal * day), full: days >= 7, step: Math.max(.5, nice(day / 3)) }
+}
+export const useCushion = (b: Book, today: string, a: number, n: string, id = uid()) => { b.cushion?.adds.push({ id, d: today, a: -round(a), ...(n ? { n } : {}) }); return id }
+
+// ---------- untangling what is owed ----------
+export const paidOf = (d: Debt) => round(sum(d.paid))
+export const oweLeft = (d: Debt) => round(Math.max(0, d.a - paidOf(d)))
+/** A long debt gets bigger knots, so there are never more than 12. */
+export function knots(d: Debt) { const n = Math.min(12, Math.max(1, Math.ceil(d.a / d.part - EPS))); return { n, done: oweLeft(d) <= .005 ? n : Math.min(n - 1, Math.floor(paidOf(d) / d.a * n + EPS)) } }
+export const promised = (l: Debt[]) => round(l.filter(d => d.monthly).reduce((s, d) => s + Math.min(d.part, oweLeft(d)), 0))
+export const oweFor = (l: Debt[]): Period['owe'] => Object.fromEntries(l.filter(d => d.monthly && oweLeft(d) > 0).map(d => [d.id, { a: round(Math.min(d.part, oweLeft(d))), used: 0 }]))
+/** How a payment touches the month: first what was kept for it, then the days ahead. */
+export function payFrom(p: Period, d: Debt, today: string, a: number, id: string) {
+  const o = p.tight ? undefined : p.owe?.[d.id], take = o ? Math.min(a, o.a - o.used) : 0, rest = round(a - take)
+  if (o) o.used = round(o.used + take)
+  if (rest > 0) (p.moved ??= []).push({ id, d: today, a: rest })
+  // Nothing more is owed, so what was kept beyond the last payment goes back to the days.
+  if (o && a >= oweLeft(d) - .005) o.a = o.used
+}
+
+// ---------- who it is for ----------
+export const partsOf = (g: Goal) => { const n = g.parts ?? 10, have = round(sum(g.adds)), part = g.target / n, done = have >= g.target - .005 ? n : Math.max(0, Math.min(n - 1, Math.floor(have / part + EPS))); return { n, done, have, next: done < n ? round(Math.min(g.target - have, part * (done + 1) - have)) : 0 } }
+/** The newest note that is open. Notes are spread over the parts, and the last one waits for the end. */
+export function openNote(g: Goal) {
+  const l = (g.notes ?? []).filter(Boolean), { n, done } = partsOf(g), i = l.reduce((k, _, j) => (done >= Math.ceil((j + 1) * n / l.length) ? j : k), -1)
+  return i < 0 ? null : { text: l[i], last: i === l.length - 1 }
+}

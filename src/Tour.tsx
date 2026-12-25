@@ -7,9 +7,9 @@ import { book, changeProfile, profile, toast, useApp } from './store'
 /** What each page explains the first time it is opened: the thing to point at, and what to say about it. */
 const TOURS: Record<string, [target: string, text: Key][]> = {
   plan: [['#inc', 'w_income'], ['.page form fieldset:last-of-type', 'w_bills'], ['#save', 'w_save'], ['#go', 'w_cast']],
-  today: [['#can', 'w_can'], ['.log', 'w_amount'], ['.yarns', 'w_yarn'], ['#fin', 'w_finish'], ['.stats', 'w_stats'], ['.scarfcard', 'w_scarf'], ['nav', 'w_nav']],
-  scarves: [['.current', 'w_drawer'], ['.blanket', 'w_blanket']],
-  goals: [['#newgoal', 'w_goal']],
+  today: [['#can', 'w_lasts'], ['#moneyin', 'w_in'], ['.log', 'w_amount'], ['.yarns', 'w_yarn'], ['#fin', 'w_finish'], ['.scarfcard', 'w_scarf'], ['nav', 'w_nav']],
+  scarves: [['.stats', 'w_stats'], ['.current', 'w_drawer'], ['.blanket', 'w_blanket']],
+  goals: [['#cushion', 'w_cushion'], ['#addgoal', 'w_goal']],
   shop: [['#balance', 'w_balance'], ['#patterns h1', 'w_patterns']],
   together: [['#invite', 'w_invite'], ['#gifts h1', 'w_gifts']],
 }
