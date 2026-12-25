@@ -1,9 +1,10 @@
 import { visit } from './route'
 import { useSyncExternalStore } from 'react'
 import { iso } from '../shared/dates'
-import { setCurrencies } from './i18n'
+import { dMonth, setCurrencies } from './i18n'
 import type { Currencies } from '../shared/currency'
-import { choosePicture, current, safeDays, settle, showUp, slotOf, type Book, type Profile } from '../shared/logic'
+import { choosePicture, current, safeDays, settle, showUp, slotOf, syncDays, type Book, type Profile } from '../shared/logic'
+import { leftNow, nextPeriod } from '../shared/lasting'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string }
 export interface BookInfo { id: string; name: string }
@@ -73,10 +74,13 @@ export async function refresh() {
 export async function logout() { await api('POST', '/logout', {}).catch(() => {}); set({ user: null }); visit('/') }
 
 export const changeProfile = (f: Fn<Profile>) => { prof.change(f); set({}) }
-/** After any change: choose this week's picture if it has none, then pay out what has been earned. */
+/** After any change: start the new month if the last one is over, choose this week's picture if it has none, then pay out what has been earned. */
 export function tidyUp() {
   if (!s.user) return
-  const id = bookId(), d = docs[id], p = current(d.data, s.today)
+  const id = bookId(), d = docs[id], t0 = s.today, next = nextPeriod(d.data, t0, prof.data.debts ?? [], dMonth)
+  if (next) d.change(b => { if (current(b, t0)) return; b.periods[next.start] = structuredClone(next); delete b.freed; syncDays(b) })
+  const p = current(d.data, t0), left = p && leftNow(d.data, p, t0)
+  if (left) { const k = p.start; d.change(b => { const i = b.periods[k]?.ins?.find(x => x.id === left.id); if (i) i.a = left.a }) }
   if (p && s.today >= p.from) {
     const w = slotOf(p, s.today).w
     if (!p.pics[w]) { const pic = choosePicture(prof.data, p, s.today), k = p.start; d.change(b => { const q = b.periods[k]; if (q && !q.pics[w]) q.pics[w] = pic }) }

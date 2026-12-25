@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { COL, afford, billDate, calc, current, dueSoon, num, sorted, story, type Period } from '../shared/logic'
+import { COL, afford, billDate, calc, current, dueSoon, num, sorted, story, type Period, uid } from '../shared/logic'
 import { app, book, bookId, changeBook, toast, useApp } from './store'
 import { comma, dMonthYear, dShort, money, n2, sym, t } from './i18n'
 import { Modal, RowMenu, Seg, Tip, Title } from './ui'
@@ -8,6 +8,8 @@ import { nextMonth, removeIn } from './Lasting'
 import { BigDays, PullOut, Worth } from './Extras'
 import { ByDay } from './purchases'
 import { PlanForm } from './Plan'
+import { Ask, type AskProps } from './Ask'
+import { isLeft } from '../shared/lasting'
 import { onRoute, visit } from './route'
 
 type View = 'spending' | 'bills' | 'owe' | 'insights'
@@ -43,9 +45,11 @@ export function Month() {
 
 /** Money that came in, with a way to take a mistake back. */
 function CameIn({ p }: { p: Period }) {
-  const b = book(), k = p.start, l = [...p.ins!].reverse()
-  return <section className="panel" id="camein"><h2>{t('cameIn')}</h2><ul className="rows">{l.map(i => <li className="it" key={i.id}><i style={{ background: '#f0a93a' }} /><span>{dShort(i.d)}</span><b dir="ltr">{money(i.a, b.cur)}</b>
-    <RowMenu title={money(i.a, b.cur)} acts={[{ label: t('remove'), danger: true, run: () => { removeIn(k, i.id); toast(t('tTaken', { a: money(i.a, b.cur) }), () => changeBook(d => { (d.periods[k].ins ??= []).push(i) })) } }]} /></li>)}</ul></section>
+  const b = book(), k = p.start, l = p.ins!.filter(i => i.a > 0).reverse(), [ask, setAsk] = useState<AskProps | null>(null); if (!l.length) return null
+  // A corrected amount is the person's own number, so it no longer follows last month.
+  const fix = (i: { id: string; d: string }) => setAsk({ title: t('changeAmt'), button: t('saveBtn'), go: a => { const id = uid(); changeBook(d => { const z = d.periods[k]; z.ins = z.ins?.map(x => (x.id === i.id ? { id, d: i.d, a } : x)) }) } })
+  return <section className="panel" id="camein"><h2>{t('cameIn')}</h2><ul className="rows">{l.map(i => <li className="it" key={i.id}><i style={{ background: '#f0a93a' }} /><span>{isLeft(i.id) ? t('fromLast') : dShort(i.d)}</span><b dir="ltr">{money(i.a, b.cur)}</b>
+    <RowMenu title={money(i.a, b.cur)} acts={[{ label: t('changeAmt'), run: () => fix(i) }, { label: t('remove'), danger: true, run: () => { removeIn(k, i.id); toast(t('tTaken', { a: money(i.a, b.cur) }), () => changeBook(d => { (d.periods[k].ins ??= []).push(i) })) } }]} /></li>)}</ul><Ask ask={ask} onClose={() => setAsk(null)} /></section>
 }
 
 // ---------- bills ----------

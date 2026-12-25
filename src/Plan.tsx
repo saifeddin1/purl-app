@@ -1,35 +1,33 @@
 import { useState } from 'react'
 import { addDays, daysBetween, nextOnDay } from '../shared/dates'
-import { bounds, heldFor, syncDays, current, free, num, setPayday, round, uid, type Bill, type Period, type Plan as P } from '../shared/logic'
-import { oweFor, promised, shortBy } from '../shared/lasting'
+import { bounds, heldFor, syncDays, current, free, num, setPayday, round, uid, type Period, type Plan as P } from '../shared/logic'
+import { carried, carryOver, oweFor, promised, shortBy } from '../shared/lasting'
 import { app, book, changeBook, profile, toast } from './store'
 import { dMonth, money, t } from './i18n'
 import { CurrencyPick, Tip } from './ui'
 
 type Row = { id: string; n: string; a: string; due: string; wait?: boolean; once?: boolean }
-/** Next month's bills: the usual ones, and the ones that waited, which come over once. */
-const carried = (p?: Period): Bill[] => (p ? [...p.bills.filter(x => !x.once).map(({ wait: _, ...x }) => x), ...p.bills.filter(x => x.wait).map(({ wait: _, ...x }) => ({ ...x, id: uid(), n: `${x.n} (${dMonth(p.start)})`.slice(0, 40), once: true }))] : [])
-
 /** Month plan: used to start a month and to edit the one that is open. */
 export function PlanForm({ done, startKey }: { done?: () => void; startKey?: string }) {
   const b = book(), today = app().today, own = startKey ? b.periods[startKey] : current(b, today)
   const src: P | undefined = own ?? Object.values(b.periods).sort((x, y) => (x.start < y.start ? 1 : -1))[0]
   const [inc, setInc] = useState(src?.income ? String(src.income) : ''), [cur, setCur] = useState(b.cur), freed = own ? 0 : round((b.freed ?? []).reduce((s, x) => s + x.a, 0)), [save, setSave] = useState(() => { const n = round((src?.save ?? 0) + freed); return n ? String(n) : '' })
   const [already, setAlready] = useState(own?.already ? String(own.already) : ''), [pay, setPay] = useState(String(b.payday))
-  const [bills, setBills] = useState(() => { const l = (own ? own.bills : carried(src as Period | undefined)).map(x => ({ ...x, a: String(x.a), due: String(x.due) })); return l.length ? l : [{ id: uid(), n: '', a: '', due: '1' } as Row] })
+  const [bills, setBills] = useState(() => { const l = (own ? own.bills : carried(src as Period | undefined, dMonth)).map(x => ({ ...x, a: String(x.a), due: String(x.due) })); return l.length ? l : [{ id: uid(), n: '', a: '', due: '1' } as Row] })
   const day = Math.min(28, Math.max(1, Math.round(+pay) || 1)), live = !own || (own.start <= today && today <= own.end)
   const span = own ? { start: own.start, end: live && day !== b.payday ? addDays(nextOnDay(today, day, true), -1) : own.end } : bounds({ ...b, payday: day }, today)
   const from = own?.from ?? today, plan: P = { income: num(inc), save: num(save), already: from > span.start ? num(already) : 0, bills: bills.filter(x => num(x.a)).map(x => ({ id: x.id, n: x.n.trim().slice(0, 40) || t('billName'), a: num(x.a), due: Math.min(28, Math.max(1, Math.round(+x.due) || 1)), ...(x.wait ? { wait: true } : {}), ...(x.once ? { once: true } : {}) })) }
+  const over0 = own ? null : carryOver(b, span.start, from, today), ins = own ? own.ins : over0!.ins
   // Bills bigger than the income don't block the plan: they make it a tight month. No income at all is fine too.
-  const over = plan.income > 0 ? shortBy({ ...plan, ins: own?.ins }) : 0, tight = over > 0 || (!!own?.tight && plan.bills.some(x => x.wait)), debts = profile().debts ?? [], owe = own ? own.owe : tight ? undefined : oweFor(debts)
-  const F = round(free({ ...plan, owe, tight }) + (own?.ins ?? []).reduce((s, x) => s + x.a, 0)), n = daysBetween(from, span.end) + 1, ok = !plan.income || tight || F > 0, held = heldFor(b, { from, end: span.end }), kept = own || tight ? 0 : promised(debts)
+  const over = plan.income > 0 ? shortBy({ ...plan, ins }) : 0, tight = over > 0 || (!!own?.tight && plan.bills.some(x => x.wait)), debts = profile().debts ?? [], owe = own ? own.owe : tight ? undefined : oweFor(debts, over0!.more)
+  const F = round(free({ ...plan, owe, tight }) + (ins ?? []).reduce((s, x) => s + x.a, 0)), n = daysBetween(from, span.end) + 1, ok = !plan.income || tight || F > 0, held = heldFor(b, { from, end: span.end }), kept = own || tight ? 0 : promised(debts)
   const edit = (i: number, k: 'n' | 'a' | 'due', v: string) => setBills(bills.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
   return <form className="form" onSubmit={e => {
     e.preventDefault(); if (!ok) return
     changeBook(d => {
       d.cur = cur
       if (own) { if (live && day !== d.payday) setPayday(d, day, today); const p = d.periods[own.start]; if (p) { Object.assign(p, plan); if (tight) p.tight = true; else delete p.tight } }
-      else { d.payday = day; delete d.freed; d.periods[span.start] ??= { ...plan, ...(tight ? { tight } : {}), ...(owe && Object.keys(owe).length ? { owe } : {}), start: span.start, end: span.end, from, sp: [], done: [], mend: [], paid: [], pics: {} } }
+      else { d.payday = day; delete d.freed; d.periods[span.start] ??= { ...plan, ...(tight ? { tight } : {}), ...(owe && Object.keys(owe).length ? { owe } : {}), ...(ins?.length ? { ins } : {}), ...(over0!.news.length ? { news: over0!.news } : {}), start: span.start, end: span.end, from, sp: [], done: [], mend: [], paid: [], pics: {} } }
       syncDays(d)
     })
     toast(t('planSaved')); done?.(); if (!own) scrollTo({ top: 0 })

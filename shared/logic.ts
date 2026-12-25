@@ -22,7 +22,9 @@ export interface Period extends Plan { start: string; end: string; from: string;
   /** Kept for monthly debts, by debt. `used` is the part already paid. */
   owe?: Record<string, { a: number; used: number }>
   /** The bills were bigger than the income: savings rest, no row can go over, and the streak is safe. */
-  tight?: boolean }
+  tight?: boolean
+  /** What the cat still has to say about this new month: the plan was reused, money was left over, or it has to be counted. */
+  news?: ('plan' | 'left' | 'count')[] }
 /** Something tempting that waits before it is bought. `out` is the day it was let go, `got` the day it was bought. */
 export interface Wish { id: string; n: string; a: number; c: Cat; d: string; ask: string; out?: string; got?: string }
 /** Money put aside from day `s` up to the day before `d`, `per` a day, and given back on `d`. `spread` shares it over the days from then on. */

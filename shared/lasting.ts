@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from './dates'
-import { billsOf, calc, free, round, sorted, uid, type Book, type Cat, type Day, type Debt, type Goal, type Period } from './logic'
+import { billsOf, bounds, calc, current, free, heldFor, round, sorted, uid, type Bill, type Book, type Cat, type Day, type Debt, type Goal, type Period } from './logic'
 
 const EPS = 1e-6, sum = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
 /** A friendly amount near `x`, such as 5, 20 or 60. */
@@ -104,6 +104,40 @@ export function undoMove(b: Book, key: string, id: string) {
   const p = b.periods[key]; if (p?.moved) p.moved = p.moved.filter(x => x.id !== id)
 }
 
+// ---------- a new month ----------
+const LEFT = 'left:', GAPS = 3
+export const isLeft = (id: string) => id.startsWith(LEFT)
+const notPaid = (p: Period) => Object.fromEntries(p.tight ? [] : Object.entries(p.owe ?? {}).map(([k, o]) => [k, round(Math.max(0, o.a - o.used))]))
+/** What a finished month really left, with what was kept for debts and never paid. Overspending is not carried over. */
+const leftOf = (p: Period, today: string) => round(Math.max(0, calc(p, today).left + Object.values(notPaid(p)).reduce((s, a) => s + a, 0)))
+/** What the month that starts on `start` gets from the one right before it. With too many days never filled in, nobody knows what is left, so it has to be asked. */
+export function carryOver(b: Book, start: string, from: string, today: string): { ins: NonNullable<Period['ins']>; more: Record<string, number>; news: NonNullable<Period['news']> } {
+  const p = Object.values(b.periods).find(x => x.end < start && addDays(x.end, 1) === start); if (!p) return { ins: [], more: {}, news: [] }
+  if (calc(p, today).days.filter(x => x.waiting).length > GAPS) return { ins: [], more: {}, news: ['count'] }
+  const a = leftOf(p, today); return a > 0 ? { ins: [{ id: LEFT + p.start, d: from, a }], more: notPaid(p), news: ['left'] } : { ins: [], more: {}, news: [] }
+}
+/** Next month's bills: the usual ones, and the ones that waited, which come over once. */
+export const carried = (p: Period | undefined, month: (d: string) => string): Bill[] => (p ? [...p.bills.filter(x => !x.once).map(({ wait: _, ...x }) => x), ...p.bills.filter(x => x.wait).map(({ wait: _, ...x }) => ({ ...x, id: uid(), n: `${x.n} (${month(p.start)})`.slice(0, 40), once: true }))] : [])
+/** The next month on the same plan. Null when there is no month right before it, or when the plan no longer fits and has to be looked at. */
+export function nextPeriod(b: Book, today: string, debts: Debt[], month: (d: string) => string): Period | null {
+  if (current(b, today)) return null
+  const { start, end } = bounds(b, today), last = sorted(b)[0]; if (!last || addDays(last.end, 1) !== start) return null
+  const { ins, more, news } = carryOver(b, start, start, today), plan = { income: last.income, save: round(last.save + sum(b.freed ?? [])), already: 0, bills: carried(last, month) }
+  const tight = plan.income > 0 && shortBy({ ...plan, ins }) > 0, owe = tight ? {} : oweFor(debts, more)!
+  if (plan.income > 0 && !tight && free({ ...plan, owe }) + sum(ins) - heldFor(b, { from: start, end }) <= 0) return null
+  return { ...plan, ...(tight ? { tight } : {}), ...(Object.keys(owe).length ? { owe } : {}), ...(ins.length ? { ins } : {}), start, end, from: start, sp: [], done: [], mend: [], paid: [], pics: {}, news: ['plan', ...news] }
+}
+/** A purchase added late to last month changes what it left. Returns the new amount, or null when nothing changed. */
+export function leftNow(b: Book, p: Period, today: string): { id: string; a: number } | null {
+  const i = p.ins?.find(x => isLeft(x.id)), was = i && b.periods[i.id.slice(LEFT.length)]; if (!i || !was) return null
+  const a = leftOf(was, today); return Math.abs(a - i.a) > .004 ? { id: i.id, a } : null
+}
+/** Moves money that is already in the days into a goal, or into the cushion. */
+export function saveFromDays(b: Book, key: string, today: string, a: number, goal?: string, id = uid()) {
+  deposit(b, key, today, a, goal, id); const p = b.periods[key]
+  if (p) p.moved = [...(p.moved ?? []).filter(x => x.id !== id), { id, d: today, a: round(a) }]
+}
+
 // ---------- the cushion ----------
 const STAGES = [1, 3, 7]
 const dayPrice = (pace: number) => Math.max(.5, pace >= 10 ? Math.round(pace) : Math.round(pace * 2) / 2)
@@ -119,7 +153,8 @@ export const oweLeft = (d: Debt) => round(Math.max(0, d.a - paidOf(d)))
 /** A long debt gets bigger knots, so there are never more than 12. */
 export function knots(d: Debt) { const n = Math.min(12, Math.max(1, Math.ceil(d.a / d.part - EPS))); return { n, done: oweLeft(d) <= .005 ? n : Math.min(n - 1, Math.floor(paidOf(d) / d.a * n + EPS)) } }
 export const promised = (l: Debt[]) => round(l.filter(d => d.monthly).reduce((s, d) => s + Math.min(d.part, oweLeft(d)), 0))
-export const oweFor = (l: Debt[]): Period['owe'] => Object.fromEntries(l.filter(d => d.monthly && oweLeft(d) > 0).map(d => [d.id, { a: round(Math.min(d.part, oweLeft(d))), used: 0 }]))
+/** `more` is what last month kept for a debt and didn't pay: it stays kept. */
+export const oweFor = (l: Debt[], more: Record<string, number> = {}): Period['owe'] => Object.fromEntries(l.filter(d => d.monthly && oweLeft(d) > 0).map(d => [d.id, { a: round(Math.min(d.part + (more[d.id] ?? 0), oweLeft(d))), used: 0 }]))
 /** How a payment touches the month: first what was kept for it, then the days ahead. */
 export function payFrom(p: Period, d: Debt, today: string, a: number, id: string) {
   const o = p.tight ? undefined : p.owe?.[d.id], take = o ? Math.min(a, o.a - o.used) : 0, rest = round(a - take)

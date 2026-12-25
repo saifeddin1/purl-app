@@ -5,7 +5,9 @@ import { COL, WAIT, askWorth, calc, endDay, guessCat, keptBy, letGo, newWish, nu
 import { paintScarf } from './knit'
 import { act, app, book, changeBook, profile, set, toast, useApp } from './store'
 import { dDay, dMonth, dShort, money, sym, t, tn } from './i18n'
-import { hardTime, wonBy } from '../shared/lasting'
+import { cushionOf, hardTime, isLeft, moneyIn, saveFromDays, undoMove, usualPace, wonBy } from '../shared/lasting'
+import { Ask } from './Ask'
+import { PlanForm } from './Plan'
 import { CatArt, type Mood } from './cat'
 import { meow } from './meow'
 import { isDark } from './theme'
@@ -18,7 +20,7 @@ const wishName = (w: { n: string; c: Cat }) => w.n || t(w.c)
 const HUSH = 'purl-hush'
 const hushed = (k: string) => { try { return localStorage.getItem(HUSH + k) === app().today } catch { return false } }
 export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: Change; onHush: () => void; idle: React.ReactNode; mood: Mood }) {
-  const s = useApp(), b = book(), pr = profile(), m = (n: number) => money(n, b.cur), [kept, setKept] = useState<Wish | null>(null)
+  const s = useApp(), b = book(), pr = profile(), m = (n: number) => money(n, b.cur), [kept, setKept] = useState<Wish | null>(null), [plan, setPlan] = useState(false), [count, setCount] = useState(false)
   const hush = (k: string) => { try { localStorage.setItem(HUSH + k, s.today) } catch { /* private mode */ } onHush() }
   const ok = (k: string) => <button className="line" onClick={() => hush(k)}>{t('ok')}</button>
   const card = (text: string, buttons: React.ReactNode, key?: string) => <div className="says panel" id="says"><span className="face"><CatArt mood={mood === 'sleep' ? 'idle' : mood} scarf={null} /></span><div><p><b>{pr.cat || t('theCat')}</b> {text}</p><div className="row">{buttons}</div></div>{key && <button className="more" aria-label={t('dismiss')} title={t('dismiss')} onClick={() => hush(key)}>×</button>}</div>
@@ -29,6 +31,18 @@ export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: 
     act(q => { q.goals.find(x => x.id === g.id)?.adds.push({ id, d, a: room }); (q.periods[k].moved ??= []).push({ id, d, a: room }) }); setKept(null)
     toast(t('tAdded', { a: m(room) }), () => changeBook(q => { const z = q.goals.find(x => x.id === g.id); if (z) z.adds = z.adds.filter(x => x.id !== id); const o = q.periods[k]; if (o?.moved) o.moved = o.moved.filter(x => x.id !== id) }))
   }}>{g.n}</button>)}<button className="text" onClick={() => setKept(null)}>{t('xKeepIt')}</button></>)
+
+  const news = p.news?.[0], k0 = p.start, d0 = s.today, seen = () => changeBook(q => { const z = q.periods[k0]; if (z) z.news = z.news?.filter(x => x !== news) })
+  if (news === 'plan') return <>{card(t('newMonth', { m: dMonth(+k0.slice(8) > 15 ? p.end : k0) }), <><button className="line" onClick={() => setPlan(true)}>{t('editPlan')}</button><button className="line" onClick={seen}>{t('ok')}</button></>)}
+    <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}>{plan && <PlanForm startKey={k0} done={() => { setPlan(false); seen() }} />}</Modal></>
+  if (news === 'count') return <>{card(t('leftAsk'), <><button className="line" onClick={() => setCount(true)}>{t('enterAmt')}</button><button className="line" onClick={seen}>{t('nothing')}</button></>)}
+    <Ask ask={count ? { title: t('fromLast'), button: t('saveBtn'), go: a => { const id = uid(); changeBook(q => { const z = q.periods[k0]; if (z) moneyIn(z, d0, a, id) }); seen(); toast(t('tAdded', { a: m(a) })) } } : null} onClose={() => setCount(false)} /></>
+  // Less than half a usual day is not worth a question. It simply joins the days.
+  const left = news === 'left' && !p.tight ? p.ins?.find(i => isLeft(i.id))?.a ?? 0 : 0, pace = usualPace(b, p, s.today), cu = cushionOf(b, pace)
+  if (left > pace / 2 && spare(p, s.today) > 0) {
+    const give = (name: string, need: number, goal?: string) => <button key={name} className="line" onClick={() => { const id = uid(), a = Math.floor(Math.min(left, need, spare(p, s.today)) * 100) / 100; act(q => { saveFromDays(q, k0, d0, a, goal, id); const z = q.periods[k0]; if (z) z.news = z.news?.filter(x => x !== 'left') }); toast(t('tFromDays', { a: m(a) }), () => changeBook(q => { undoMove(q, k0, id); (q.periods[k0].news ??= []).push('left') })) }}>{name}</button>
+    return card(t('leftNews', { a: m(left) }), <>{!cu.full && give(t('cushion'), cu.day * 7 - cu.have)}{goals.slice(0, cu.full ? 2 : 1).map(g => give(g.who ? t('forWho', { w: g.who }) : g.n, g.target - g.adds.reduce((x, y) => x + y.a, 0), g.id))}<button className="text" onClick={seen}>{t('xKeepIt')}</button></>)
+  }
 
   const big = p.big?.find(h => h.d === s.today && !h.off && h.a > 0)
   if (big && !hushed('big')) return card(t(big.spread ? 'bigSpread' : 'bigToday', { n: big.n, a: m(big.a) }), ok('big'))

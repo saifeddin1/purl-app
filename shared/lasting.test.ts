@@ -89,3 +89,26 @@ test('everything new survives a backup', () => {
 test('caring actions pay once a day each', () => {
   const pr = L.newProfile(); L.care(pr, 'knot', D); L.care(pr, 'knot', D); L.care(pr, 'part', D); assert.equal(L.xp(pr), 20)
 })
+const nm = (d: string) => 'M' + +d.slice(5, 7), all = range('2027-01-01', '2027-01-31')
+test('a new month starts on the same plan, and what was left joins its days', () => {
+  const p = period({ income: 410, save: 20, bills: [{ id: 'r', n: 'Rent', a: 80, due: 1 }, { id: 'g', n: 'Grocer', a: 30, due: 5, wait: true }], done: all, sp: [s('2027-01-02', 210)] }), b = book(p)
+  assert.equal(W.nextPeriod(b, '2027-01-31', [], nm), null, 'not before the month is over')
+  const n = W.nextPeriod(b, '2027-02-03', [], nm)!; assert.deepEqual([n.start, n.from, n.end, n.income, n.save], ['2027-02-01', '2027-02-01', '2027-02-28', 410, 20])
+  assert.deepEqual(n.bills.map(x => [x.n, x.a, !!x.once]), [['Rent', 80, false], ['Grocer', 30, false], ['Grocer (M1)', 30, true]])
+  assert.deepEqual(n.news, ['plan', 'left']); assert.equal(n.ins![0].a, 100); assert.equal(L.calc(n, '2027-02-03').left, 350)
+  b.periods[n.start] = n; assert.equal(W.nextPeriod(b, '2027-02-03', [], nm), null); assert.equal(W.leftNow(b, n, '2027-02-03'), null)
+  p.sp.push(s('2027-01-31', 15)); assert.equal(W.leftNow(b, n, '2027-02-03')!.a, 85, 'a late purchase comes off what was left')
+  p.sp.push(s('2027-01-31', 500)); assert.equal(W.leftNow(b, n, '2027-02-03')!.a, 0, 'overspending is not carried over')
+  W.saveFromDays(b, n.start, '2027-02-03', 40); assert.equal(L.calc(n, '2027-02-03').left, 310); assert.equal(b.cushion!.adds[0].a, 40, 'saving the leftover never uses up the planned savings')
+})
+test('a month that was barely filled in is asked about, and an old one is not continued', () => {
+  const b = book(period({ sp: [s('2027-01-02', 20)] })), n = W.nextPeriod(b, '2027-02-01', [], nm)!; assert.equal(n.ins, undefined); assert.deepEqual(n.news, ['plan', 'count'])
+  assert.equal(W.nextPeriod(b, '2027-03-02', [], nm), null); assert.equal(W.nextPeriod(L.newBook(), '2027-03-02', [], nm), null)
+  assert.equal(W.nextPeriod(book(period({ income: 0, done: all, ins: [{ id: 'i', d: D, a: 50 }] })), '2027-02-01', [], nm)!.ins![0].a, 50, 'no salary needed')
+})
+test('money kept for a debt and not paid stays kept, and a plan that stops fitting is not started', () => {
+  const d = debt({ monthly: true }), n = W.nextPeriod(book(period({ done: all, owe: { x: { a: 40, used: 0 } } })), '2027-02-01', [d], nm)!
+  assert.equal(n.owe!.x.a, 80); assert.equal(n.ins![0].a, 310); assert.equal(L.calc(n, '2027-02-01').left, 540)
+  assert.equal(W.nextPeriod(book(period({ done: all, save: 300, sp: [s(D, 10)] })), '2027-02-01', [debt({ monthly: true, a: 500, part: 100 })], nm), null)
+  const t = W.nextPeriod(book(period({ done: all, sp: [s(D, 10)], bills: [{ id: 'r', n: 'Rent', a: 300, due: 1 }, { id: 'w', n: 'Phone', a: 50, due: 1, wait: true }] })), '2027-02-01', [], nm)!; assert.equal(t.tight, true)
+})
