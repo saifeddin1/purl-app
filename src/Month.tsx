@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CATS, COL, afford, billDate, calc, current, dueSoon, num, round, sorted, type Period, uid } from '../shared/logic'
+import { CATS, COL, FIX, afford, billDate, calc, current, dueSoon, isFix, num, round, sorted, type Period, uid } from '../shared/logic'
 import { app, book, bookId, canPlan, changeBook, me, profile, toast, useApp } from './store'
 import { comma, signed, dDow, dLong, dMon, dMonth, dMonthYear, dShort, money, n2, sym, t } from './i18n'
 import { Modal, RowMenu, Seg, Tip, Title } from './ui'
@@ -9,7 +9,7 @@ import { BigDays, PullOut, Worth } from './Extras'
 import { ByDay, Search } from './purchases'
 import { PlanForm } from './Plan'
 import { Ask, type AskProps } from './Ask'
-import { NO_CHANGE, comesBack, isLeft, monthSums, quarterTrend, vsLast, whatIf, yearView } from '../shared/lasting'
+import { NO_CHANGE, comesBack, isLeft, leftByHand, markFix, monthSums, quarterTrend, vsLast, whatIf, yearView } from '../shared/lasting'
 import { hasPlus } from '../shared/plus'
 import { UpgradeButton } from './Plus'
 import { liveWools, wool } from './wools'
@@ -129,14 +129,19 @@ function Limits({ done }: { done: () => void }) {
     <button className="pri wide">{t('saveBtn')}</button></form>
 }
 
-/** Money that came in, with a way to take a mistake back. */
+/** Money that came in and corrections, each with a way to take a mistake back. */
 function CameIn({ p }: { p: Period }) {
-  const b = book(), k = p.start, l = p.ins!.filter(i => i.a > 0).reverse(), [ask, setAsk] = useState<AskProps | null>(null); if (!l.length) return null
+  const b = book(), k = p.start, all = p.ins!.filter(i => i.a).reverse(), [ask, setAsk] = useState<AskProps | null>(null), [came, fixes] = [all.filter(i => !isFix(i.id)), all.filter(i => isFix(i.id))]
   // A corrected amount is the person's own number, so it no longer follows last month.
-  const fix = (i: { id: string; d: string }) => setAsk({ title: t('changeAmt'), button: t('saveBtn'), go: a => { const id = uid(); changeBook(d => { const z = d.periods[k]; z.ins = z.ins?.map(x => (x.id === i.id ? { id, d: i.d, a } : x)) }) } })
-  return <section className="panel" id="camein"><h2>{t('cameIn')}</h2><ul className="rows">{l.map(i => <li className="it" key={i.id}><i style={{ background: '#f0a93a' }} /><span>{isLeft(i.id) ? t('fromLast') : dShort(i.d)}</span><b dir="ltr">{money(i.a, b.cur)}</b>
-    <RowMenu title={money(i.a, b.cur)} acts={[{ label: t('changeAmt'), run: () => fix(i) }, { label: t('remove'), danger: true, run: () => { removeIn(k, i.id); toast(t('tTaken', { a: money(i.a, b.cur) }), () => changeBook(d => { (d.periods[k].ins ??= []).push(i) })) } }]} /></li>)}</ul><Ask ask={ask} onClose={() => setAsk(null)} /></section>
+  const change = (i: In) => setAsk({ title: t('changeAmt'), button: t('saveBtn'), go: a => { const id = isLeft(i.id) ? leftByHand() : uid(); changeBook(d => { const z = d.periods[k]; z.ins = z.ins?.map(x => (x.id === i.id ? { id, d: i.d, a } : x)) }) } })
+  const mark = (i: In, on: boolean) => { changeBook(d => markFix(d.periods[k], i.id, on)); toast(t(on ? 'tNotIncome' : 'tIsIncome'), () => changeBook(d => { d.periods[k].ins = d.periods[k].ins?.map(x => (x.id === (on ? FIX + i.id : i.id.slice(FIX.length)) ? i : x)) })) }
+  const row = (i: In) => { const f = isFix(i.id), a = f ? signed(i.a, b.cur) : money(i.a, b.cur)
+    return <li className="it" key={i.id}><i style={{ background: f ? 'var(--soft)' : '#f0a93a' }} /><span>{isLeft(i.id) ? t('fromLast') : dShort(i.d)}</span><b dir="ltr">{a}</b>
+      <RowMenu title={a} acts={[...(f ? [] : [{ label: t('changeAmt'), run: () => change(i) }]), ...(isLeft(i.id) || i.a < 0 ? [] : [{ label: t(f ? 'isIncome' : 'notIncome'), run: () => mark(i, !f) }]), { label: t('remove'), danger: true, run: () => { removeIn(k, i.id); toast(t(f ? 'tFixGone' : 'tTaken', { a }), () => changeBook(d => { (d.periods[k].ins ??= []).push(i) })) } }]} /></li> }
+  return <>{came.length > 0 && <section className="panel" id="camein"><h2>{t('cameIn')}</h2><ul className="rows">{came.map(row)}</ul></section>}
+    {fixes.length > 0 && <section className="panel" id="fixes"><Title tip={t('fixHint')}>{t('fixes')}</Title><ul className="rows">{fixes.map(row)}</ul></section>}<Ask ask={ask} onClose={() => setAsk(null)} /></>
 }
+type In = NonNullable<Period['ins']>[number]
 
 // ---------- bills ----------
 export function billReminders() {

@@ -167,3 +167,14 @@ test('what if: plain arithmetic, twelve months ahead, never touching the real pl
   assert.deepEqual([fast.saved, fast.debtFree], [1800, 2])
   assert.equal(JSON.stringify(b), before)
 })
+
+test('a correction changes what is left, and is never income, spending or a row gone over', () => {
+  const p = period({ sp: [s(D, 8)], done: [D] }), b = book(p), was = W.monthSums(p, D), rows = L.calc(p, D).at[D].tidy
+  assert.ok(rows); assert.equal(W.correct(p, D, 40), -262); assert.equal(L.calc(p, D).left, 40); assert.deepEqual(W.monthSums(p, D), was); assert.equal(L.calc(p, D).at[D].tidy, true)
+  assert.equal(W.correct(p, D, 40), 0, 'already right'); assert.equal(p.ins!.length, 1)
+  W.correct(p, D, 400); assert.equal(L.calc(p, D).left, 400); W.correct(p, D, 0); assert.equal(L.calc(p, D).left, 0); assert.deepEqual(W.monthSums(p, D), was)
+  assert.equal(W.lasts(b, p, D).until, null)
+  const q = period(), id = W.moneyIn(q, D, 50); assert.equal(W.incomeOf(q), 360); W.markFix(q, id, true); assert.equal(W.incomeOf(q), 310); assert.equal(L.calc(q, D).left, 360); W.markFix(q, L.FIX + id, false); assert.equal(q.ins![0].id, id)
+  const r = period({ ins: [{ id: W.leftByHand(), d: D, a: 30 }] }); assert.equal(W.incomeOf(r), 310); assert.equal(W.leftNow(book(r), r, D), null)
+  assert.deepEqual(L.readBackup(JSON.stringify({ purl: 1, book: b }))!.book.periods[p.start].ins, p.ins)
+})
