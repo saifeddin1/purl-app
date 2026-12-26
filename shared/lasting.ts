@@ -1,5 +1,5 @@
 import { addDays, daysBetween, nextOnDay } from './dates'
-import { billsOf, bounds, calc, current, free, heldFor, round, sorted, uid, type Bill, type Book, type Cat, type Change, type Day, type Debt, type Goal, type Period } from './logic'
+import { FIX, billsOf, bounds, calc, current, free, heldFor, isFix, round, sorted, uid, type Bill, type Book, type Cat, type Change, type Day, type Debt, type Goal, type Period } from './logic'
 
 const EPS = 1e-6, sum = (l: { a: number }[]) => l.reduce((s, x) => s + x.a, 0)
 /** A friendly amount near `x`, such as 5, 20 or 60. */
@@ -52,6 +52,13 @@ export function wonBy(b: Book, today: string): { c: Cat; n: number } | null {
 
 // ---------- money came in ----------
 export const moneyIn = (p: Period, today: string, a: number, id = uid()) => { (p.ins ??= []).push({ id, d: today, a: round(a) }); return id }
+/** Makes what is left match what the person really has. Says how much that changed, or 0 when it was already right. */
+export function correct(p: Period, today: string, have: number, id = uid()) {
+  const a = round(have - calc(p, today).left); if (Math.abs(a) < .005) return 0
+  ;(p.ins ??= []).push({ id: FIX + id, d: today, a }); return a
+}
+/** Marks money that came in as a correction, or back as income. */
+export const markFix = (p: Period, id: string, on: boolean) => { const i = p.ins?.find(x => x.id === id); if (i) i.id = on ? FIX + id : id.slice(FIX.length) }
 /** What the date becomes, and how many days that adds. */
 export function withMoney(b: Book, p: Period, today: string, a: number) {
   const q = structuredClone(p), c: Book = { ...b, periods: { ...b.periods, [p.start]: q } }, was = lasts(b, p, today); moneyIn(q, today, a)
@@ -107,6 +114,8 @@ export function undoMove(b: Book, key: string, id: string) {
 // ---------- a new month ----------
 const LEFT = 'left:', GAPS = 3
 export const isLeft = (id: string) => id.startsWith(LEFT)
+/** An amount from last month given by hand. No month has this id, so it never follows one. */
+export const leftByHand = () => LEFT + uid()
 const notPaid = (p: Period) => Object.fromEntries(p.tight ? [] : Object.entries(p.owe ?? {}).map(([k, o]) => [k, round(Math.max(0, o.a - o.used))]))
 /** What a finished month really left, with what was kept for debts and never paid. Overspending is not carried over. */
 const leftOf = (p: Period, today: string) => round(Math.max(0, calc(p, today).left + Object.values(notPaid(p)).reduce((s, a) => s + a, 0)))
@@ -202,10 +211,12 @@ export function goalDelay(b: Book, a: number, today: string) {
 }
 
 // ---------- month by month ----------
-/** Money in, money out and money put aside in one month. Money carried over from the month before is not counted again. */
+/** What was really earned in a month: not what was carried over from the month before, and not corrections. */
+export const incomeOf = (p: Period) => round(p.income + sum((p.ins ?? []).filter(i => !isLeft(i.id) && !isFix(i.id))))
+/** Money in, money out and money put aside in one month. */
 export function monthSums(p: Period, today: string) {
   const spent = round(sum(p.sp.filter(s => s.d <= today)))
-  return { in: round(p.income + sum((p.ins ?? []).filter(i => !isLeft(i.id)))), out: round(spent + billsOf(p) + p.already), saved: p.tight ? 0 : p.save, spent }
+  return { in: incomeOf(p), out: round(spent + billsOf(p) + p.already), saved: p.tight ? 0 : p.save, spent }
 }
 /**
  * Spending this month against the month before. A month under way is compared with the same

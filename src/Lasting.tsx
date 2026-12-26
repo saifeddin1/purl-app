@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { addDays, daysBetween, nextOnDay } from '../shared/dates'
-import { free, num, round, uid, type Book, type Calc, type Day, type Period } from '../shared/logic'
-import { daysWon, firstBill, lasts, moneyIn, quickAmounts, shortBy, usualPace, withMoney, type Lasts } from '../shared/lasting'
+import { FIX, calc, free, num, round, uid, type Book, type Calc, type Day, type Period } from '../shared/logic'
+import { correct, daysWon, firstBill, lasts, moneyIn, quickAmounts, shortBy, usualPace, withMoney, type Lasts } from '../shared/lasting'
 import { app, book, changeBook, toast, useApp } from './store'
-import { dMonth, dShort, dUntil, money, n2, t, tn } from './i18n'
+import { dMonth, dShort, dUntil, money, n2, signed, t, tn } from './i18n'
 import { Amount } from './Ask'
 import { Ball, Modal, Tip, copy } from './ui'
 
@@ -26,20 +26,21 @@ function lineFor(w: Lasts, p: Period, x: Day, rest: number, m: (n: number) => st
 
 /** `C` already holds the amount being typed, so the date answers before anything is saved. */
 export function Hero({ p, C, extra, children }: { p: Period; C: Calc; extra?: Parameters<typeof lasts>[3]; children?: React.ReactNode }) {
-  const s = useApp(), b = book(), m = (n: number) => money(n, b.cur), [add, setAdd] = useState(false), [sort, setSort] = useState(false)
+  const s = useApp(), b = book(), m = (n: number) => money(n, b.cur), [add, setAdd] = useState(false), [sort, setSort] = useState(false), [fix, setFix] = useState(false)
   const w = lasts(b, p, s.today, extra), x = C.at[s.today], won = daysWon(b, p, s.today), all = Math.max(1, free(p) + (p.ins ?? []).reduce((a, i) => a + i.a, 0)), waits = p.tight ? p.bills.some(z => z.wait) : false
   const text = w.until ? untilText(w) : t('noWool')
   // The sheets stay mounted when sorting the bills turns the tight card back into the usual one.
   return <>{p.tight && shortBy(p) > 0 ? <TightCard p={p} sort={() => setSort(true)} add={() => setAdd(true)} /> : <section className="hero-card deep o1 lasts">
     {p.tight && <button className="tag" onClick={() => setSort(true)}>{t(waits ? 'sortAgain' : 'tight')} <bdi aria-hidden="true">›</bdi></button>}
-    <div className="lastrow"><div><p className="soft">{t(w.until ? 'lastsUntil' : 'noWoolL')}</p><h1 id="can" className={text.length > 11 || !w.until ? 'long' : text.length > 7 ? 'mid' : ''}>{text}</h1><p className="soft">{t('inHand', { a: m(Math.max(0, w.left)) })}</p></div><WoolBall part={w.left / all} /></div>
+    <div className="lastrow"><div><p className="soft">{t(w.until ? 'lastsUntil' : 'noWoolL')}</p><h1 id="can" className={text.length > 11 || !w.until ? 'long' : text.length > 7 ? 'mid' : ''}>{text}</h1><button className="soft inhand" id="fixit" title={t('fixTitle')} onClick={() => setFix(true)}>{t('inHand', { a: m(Math.max(0, w.left)) })}<Pencil /></button></div><WoolBall part={w.left / all} /></div>
     <p id="say" className="note" aria-live="polite">{lineFor(w, p, x, C.N - 1 - daysBetween(p.from, s.today), m)}</p>
     {children}
     <div className="row between nowrap">{won > 0 ? <span className="tiprow won" id="won">{tn('won', won)}<Tip>{t('wonHow', { a: m(w.pace) })}</Tip></span> : <span />}<button className="pri" id="moneyin" onClick={() => setAdd(true)}>{t('cameInBtn')}</button></div>
     {!w.until && !p.tight && shortBy(p) > 0 && p.bills.length > 0 && <button className="text" onClick={() => setSort(true)}>{t('sortIt')}</button>}
   </section>}
     {/* Outside the dark card, so the sheets keep the page's own colours. */}
-    <MoneyIn p={p} open={add} onClose={() => setAdd(false)} /><Sort p={p} open={sort} onClose={() => setSort(false)} /></>
+    <MoneyIn p={p} open={add} onClose={() => setAdd(false)} /><Sort p={p} open={sort} onClose={() => setSort(false)} />
+    <Modal open={fix} onClose={() => setFix(false)} title={t('fixTitle')} tip={t('fixHint')}>{fix && <FixForm p={p} done={() => setFix(false)} />}</Modal></>
 }
 
 // ---------- money came in ----------
@@ -57,6 +58,19 @@ function MoneyForm({ p, done }: { p: Period; done: () => void }) {
     <section className="hero-card deep centre" aria-live="polite"><WoolBall size={120} part={now.left > 0 ? .45 + .55 * (now.left - Math.max(0, was.left)) / now.left : 0} />
       {now.until ? <><p className="soft">{t('nowLasts')}</p><p className="big">{untilText(now)}</p>{more > 0 && <p className="gain">{tn('covered', more)}</p>}</> : <p>{shortBy({ ...p, ins: [...(p.ins ?? []), { a }] }) > 0 ? t('billsNeed', { a: m(shortBy({ ...p, ins: [...(p.ins ?? []), { a }] })) }) : t('inHand', { a: m(Math.max(0, now.left)) })}</p>}</section>
     <button className="pri wide" id="addwool" disabled={!a}>{a ? t('addN', { a: m(a) }) : t('cameInBtn')}</button></form>
+}
+const Pencil = () => <svg viewBox="0 0 20 20" width="18" height="18" role="img" aria-label={t('fixTitle')}><path d="M4 16l.8-3.600L13.200 4a1.800 1.800 0 012.800 2.800L7.600 15.200zM11.600 5.600l2.800 2.800" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" /></svg>
+/** The numbers went wrong somewhere: the person says what is really left, and only the difference is kept. */
+function FixForm({ p, done }: { p: Period; done: () => void }) {
+  const s = useApp(), b = book(), m = (n: number) => money(n, b.cur), [v, setV] = useState(''), a = num(v), ok = a > 0 || /^[\s.,٫]*[0٠][0٠\s.,٫]*$/.test(v), left = calc(p, s.today).left, diff = round(a - left)
+  return <form className="form" onSubmit={e => {
+    e.preventDefault(); if (!ok) return
+    const id = uid(), k = p.start, d = s.today; changeBook(q => { const z = q.periods[k]; if (z) correct(z, d, a, id) }); done()
+    toast(t('tFixed', { a: m(a) }), () => removeIn(k, FIX + id))
+  }}>
+    <p>{t('fixAsk')}</p><Amount id="fixamt" value={v} set={setV} label={t('fixTitle')} big />
+    <p className="soft" aria-live="polite">{ok && Math.abs(diff) >= .005 ? t('fixDiff', { a: m(left), d: signed(diff, b.cur) }) : t('fixNow', { a: m(left) })}</p>
+    <button className="pri wide" disabled={!ok || Math.abs(diff) < .005}>{t('fixSave')}</button></form>
 }
 export const removeIn = (key: string, id: string) => changeBook(q => { const z = q.periods[key]; if (z?.ins) z.ins = z.ins.filter(i => i.id !== id) })
 

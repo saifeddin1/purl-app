@@ -19,7 +19,7 @@ export interface Period extends Plan { start: string; end: string; from: string;
   moved?: { id: string; d: string; a: number }[]
   /** Big days touching this month, copied here by syncDays. */
   big?: BigDay[]
-  /** Money that arrived during the month, besides the planned income. */
+  /** Money that arrived during the month, besides the planned income. What an id starts with says when it isn't income: see `isLeft` and `isFix`. */
   ins?: { id: string; d: string; a: number }[]
   /** Kept for monthly debts, by debt. `used` is the part already paid. */
   owe?: Record<string, { a: number; used: number }>
@@ -83,6 +83,8 @@ export function num(v: unknown): number {
   const n = Number(s)
   return Number.isFinite(n) && n > 0 && n < 1e9 ? round(n) : 0
 }
+/** A correction of the numbers by hand. It changes what is left, up or down, and is never income or spending. */
+export const FIX = 'fix:', isFix = (id: string) => id.startsWith(FIX)
 export const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 
 // ---------- budget months, which start on payday ----------
@@ -120,7 +122,8 @@ export function calc(p: Period, today: string, extra?: { d: string; a: number; c
   dates.forEach((d, i) => {
     const items = [...(by[d] ?? [])]
     if (extra?.d === d) items.push({ id: '+', ...extra })
-    const spent = items.reduce((s, x) => s + x.a, 0), allow = Math.max(0, (pool(d) - cum) / (N - i)) + gift(d), over = !p.tight && spent > allow + .005
+    // A correction downwards never turns a row that was fine into one that went over.
+    const spent = items.reduce((s, x) => s + x.a, 0), share = (n: number) => Math.max(0, n / (N - i)) + gift(d), cut = add((p.ins ?? []).filter(m => m.d === d && m.a < 0)), allow = Math.max(share(pool(d) - cum), cut ? Math.min(spent, share(pool(d) - cut - cum)) : 0), over = !p.tight && spent > allow + .005
     const past = i < T, closed = done.has(d) || (past && spent > 0), mended = over && mend.has(d), tidy = closed && !over
     cum += spent + add((p.moved ?? []).filter(m => m.d === d))
     if (past || (i === T && closed)) { run = tidy ? run + 1 : 0; if (tidy && run % 4 === 0) earned++ }

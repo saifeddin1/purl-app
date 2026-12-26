@@ -5,7 +5,7 @@ import { COL, WAIT, askWorth, calc, endDay, guessCat, keptBy, letGo, newWish, nu
 import { paintScarf } from './knit'
 import { act, app, book, canPlan, changeBook, profile, set, toast, useApp } from './store'
 import { dDay, dMonth, dShort, money, sym, t, tn } from './i18n'
-import { cushionOf, goalDelay, hardTime, isLeft, moneyIn, saveFromDays, undoMove, usualPace, wonBy } from '../shared/lasting'
+import { cushionOf, goalDelay, hardTime, isLeft, leftByHand, moneyIn, saveFromDays, undoMove, usualPace, wonBy } from '../shared/lasting'
 import { Ask } from './Ask'
 import { Tenths } from './charts'
 import { PlanForm } from './Plan'
@@ -37,7 +37,7 @@ export function CatSays({ p, change, onHush, idle, mood }: { p: Period; change: 
   if (news === 'plan') return <>{card(t('newMonth', { m: dMonth(+k0.slice(8) > 15 ? p.end : k0) }), <>{canPlan() && <button className="line" onClick={() => setPlan(true)}>{t('editPlan')}</button>}<button className="line" onClick={seen}>{t('ok')}</button></>)}
     <Modal open={plan} onClose={() => setPlan(false)} title={t('editPlan')}>{plan && <PlanForm startKey={k0} done={() => { setPlan(false); seen() }} />}</Modal></>
   if (news === 'count') return <>{card(t('leftAsk'), <><button className="line" onClick={() => setCount(true)}>{t('enterAmt')}</button><button className="line" onClick={seen}>{t('nothing')}</button></>)}
-    <Ask ask={count ? { title: t('fromLast'), button: t('saveBtn'), go: a => { const id = uid(); changeBook(q => { const z = q.periods[k0]; if (z) moneyIn(z, d0, a, id) }); seen(); toast(t('tAdded', { a: m(a) })) } } : null} onClose={() => setCount(false)} /></>
+    <Ask ask={count ? { title: t('fromLast'), button: t('saveBtn'), go: a => { const id = leftByHand(); changeBook(q => { const z = q.periods[k0]; if (z) moneyIn(z, d0, a, id) }); seen(); toast(t('tAdded', { a: m(a) })) } } : null} onClose={() => setCount(false)} /></>
   // Less than half a usual day is not worth a question. It simply joins the days.
   const left = news === 'left' && !p.tight ? p.ins?.find(i => isLeft(i.id))?.a ?? 0 : 0, pace = usualPace(b, p, s.today), cu = cushionOf(b, pace)
   if (left > pace / 2 && spare(p, s.today) > 0) {
