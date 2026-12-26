@@ -114,6 +114,13 @@ c('s','PUT','/admin/settings',{'keep':3});stop(p);p=start();left=set(os.listdir(
 stop(p)
 for n in os.listdir(bd):t=time.time()-20*86400;os.utime(bd+n,(t,t))
 p=start();ok('there is always a fresh backup left',any(time.time()-os.path.getmtime(bd+n)<60 for n in os.listdir(bd)))
+# the demo account: made once, with a year in it, and never touched again
+stop(p);DE={'email':'demo@example.org','password':'a-demo-pass'};E={'DEMO_EMAIL':DE['email'],'DEMO_PASSWORD':DE['password']};n0=q.execute('select count(*) from users').fetchone()[0]
+p=start(**E);st,x=c('d','POST','/login',DE);ok('demo account is made at the start, with a year in it',st==200 and x['user']['role']=='' and len(x['books'][0]['data']['periods'])==12)
+ok('demo password not in the log',DE['password'] not in open(D+'/log').read())
+c('d','POST','/password',{'password':DE['password'],'next':'another-pass'});stop(p);p=start(**E)
+ok('a restart makes no second one and keeps its password',q.execute('select count(*) from users').fetchone()[0]==n0+1 and c('d','POST','/login',{**DE,'password':'another-pass'})[0]==200)
+stop(p);p=start(**{**E,'DEMO_EMAIL':'new@example.org','DEMO_PASSWORD':'short'});ok('a password that is too short makes no account, and Purl still starts',q.execute('select count(*) from users').fetchone()[0]==n0+1 and c('d','GET','/me')[0]==200)
 stop(p);print('integrity',q.execute('pragma integrity_check').fetchone()[0],'| failures:',bad)
 if bad:print(open(D+'/log').read()[-1500:])
 sys.exit(bool(bad))

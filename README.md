@@ -50,6 +50,18 @@ To choose the login yourself, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (
 
 The dashboard shows counts and dates, never what anyone spends. A downloaded backup does hold everything, so keep it private. Daily backups are kept in `backups/` beside the database. Every backup is deleted after 7 days, which you can change in the dashboard; the newest always stays.
 
+## Demo account
+
+Set `DEMO_EMAIL` and `DEMO_PASSWORD` and the next start creates that account with a year of made-up spending, if the email has no account yet. An existing account is never changed. This repository is public, so keep the password on the server, in `/opt/purl/docker-compose.override.yml`:
+
+    services:
+      purl:
+        environment:
+          DEMO_EMAIL: 'demo@example.com'
+          DEMO_PASSWORD: '...'
+
+Then run `cd /opt/purl && docker compose up -d --no-build`.
+
 ## Where things are
 
 | Folder | What it holds |
@@ -63,7 +75,7 @@ The dashboard shows counts and dates, never what anyone spends. A downloaded bac
 
 ## See a full year
 
-`npm run demo` makes a demo account with a year of made-up spending and opens it on http://localhost:3099. The login is at the top of `test/demo.ts`. It has its own database in `data/demo/`, made fresh on every run.
+`npm run demo` makes a demo account with a year of made-up spending and opens it on http://localhost:3099. The login is at the top of `test/demo.ts`, and the year is made in `server/demo.ts`. It has its own database in `data/demo/`, made fresh on every run.
 
 ## Bring your data from the first Purl
 

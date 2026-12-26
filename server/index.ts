@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { all, checkPass, code, get, hashPass, run, setting, sha, token, tx } from './db'
 import { EMAIL, createUser, ensureSuper, forgetNote } from './users'
+import { ensureDemo } from './demo'
 import { adminRoutes, dailyBackup } from './admin'
 import { calc, current, newBook, streak, uid, type Book, type Profile } from '../shared/logic'
 import { iso } from '../shared/dates'
@@ -216,5 +217,5 @@ app.use((e: any, _q: Request, r: Response, _n: NextFunction) => {
   if (status === 500) console.error(e)
   r.status(status).json({ error: e instanceof Fail ? e.message : 'server' })
 })
-ensureSuper(); dailyBackup(); setInterval(dailyBackup, 36e5).unref()
+ensureSuper(); ensureDemo(); dailyBackup(); setInterval(dailyBackup, 36e5).unref()
 app.listen(PORT, () => console.log(`Purl ${PROD ? 'app' : 'API'} on http://localhost:${PORT}`))
