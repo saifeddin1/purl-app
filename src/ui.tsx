@@ -56,6 +56,9 @@ export async function copy(text: string) { try { await navigator.clipboard.write
 export function saveFile(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
 export const LinkBox = ({ url, id }: { url: string; id: string }) => <div className="link"><input id={id} readOnly dir="ltr" value={url} onFocus={e => e.target.select()} aria-label="Link" /><button className="line" onClick={() => copy(url)}>{t('copy')}</button></div>
 
+/** Two columns on a wide screen, one after the other on a phone. `even` makes them the same width. An empty side leaves the room to the other. `stay` keeps a short side in view next to a long list, and `c` goes under both. */
+export const Split = ({ a, b, c, even, stay }: { a: ReactNode; b: ReactNode; c?: ReactNode; even?: boolean; stay?: boolean }) => <div className={'split2' + (even ? ' even' : '') + (stay ? ' stay' : '')}><div>{a}</div><div>{b}</div>{c && <div>{c}</div>}</div>
+
 export const Dots = () => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>
 export interface Act { label: string; run: () => void; danger?: boolean }
 /** Actions for one row, kept out of sight until asked for. */

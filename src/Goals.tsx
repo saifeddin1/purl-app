@@ -10,7 +10,7 @@ import { Ask, AskForm, type AskProps } from './Ask'
 import { CatArt } from './cat'
 import { canSpare } from './Lasting'
 import { knitPhoto, paintGoal } from './pix'
-import { Knit, Modal, RowMenu, Seg, Tip } from './ui'
+import { Knit, Modal, RowMenu, Seg, Split, Tip } from './ui'
 
 /** A plan is never money saved, so it is said as a sentence and never drawn on the parts. */
 const planText = (p: NonNullable<ReturnType<typeof goalPlan>>, g: Goal, cur: string) => (p.late ? t('goalLate', { a: money(p.left, cur) }) : t('perMonth', { a: money(p.each, cur), d: dShort(g.by!) }))
@@ -34,13 +34,11 @@ export function Goals() {
     toast(msg, undo && (() => changeBook(d => { const q = d.periods[key]; if (q) undo(q, d) })))
   }
   const close = () => { setShow(false); if (preset) visit('/goals', true) }
-  return <div className="page">
+  return <div className="page wide2">
     <h1>{t('goals')}</h1>
-    <CushionCard p={p} />
-    {b.goals.map(g => { const x = partsOf(g), left = x.n - x.done, m = (n: number) => money(n, b.cur); return <button key={g.id} className="goalcard panel" onClick={() => setOpen(g.id)}><Art g={g} />
+    <Split a={<>{b.goals.map(g => { const x = partsOf(g), left = x.n - x.done, m = (n: number) => money(n, b.cur); return <button key={g.id} className="goalcard panel" onClick={() => setOpen(g.id)}><Art g={g} />
       <span><b className="big">{nameOf(g)}</b>{g.who && <small>{g.n}</small>}<small>{left ? t('saved', { a: m(x.have), b: m(g.target) }) : t('goalDone')}</small>{(() => { const pl = goalPlan(g, s.today, b.payday); return pl && <small>{planText(pl, g, b.cur)}</small> })()}{left > 0 && <Parts n={x.n} done={x.done} c={COL[g.c]} />}</span><i className="go" aria-hidden="true">›</i></button> })}
-    <button className="line" id="addgoal" onClick={() => setShow(true)}>{t('newGoal')}</button>
-    {p && <Basket change={change} />}
+    <button className="line" id="addgoal" onClick={() => setShow(true)}>{t('newGoal')}</button></>} b={<><CushionCard p={p} />{p && <Basket change={change} />}</>} />
     <Modal open={show} onClose={close} title={t('newGoal')}><GoalForm preset={preset} done={id => { close(); setOpen(id) }} /></Modal>
     <Modal open={!!g} onClose={() => setOpen(null)} title={g ? nameOf(g) : ''}>{g && <GoalView g={g} p={p} onGone={() => setOpen(null)} />}</Modal>
   </div>

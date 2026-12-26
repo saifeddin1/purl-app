@@ -3,7 +3,7 @@ import { COL, calc, sorted, story, type Look, type Period } from '../shared/logi
 import { paintScarf, paintSwatch, setup, type Geo } from './knit'
 import { app, book, changeBook, profile, toast, useApp } from './store'
 import { comma, dMonth, dMonthYear, dShort, lang, money, t } from './i18n'
-import { Ball, Knit, Modal, PatternArt, Tip, Title, saveFile } from './ui'
+import { Ball, Knit, Modal, PatternArt, Split, Tip, Title, saveFile } from './ui'
 import { deck, current, slotOf, streak } from '../shared/logic'
 import { seasonPatterns } from '../shared/patterns'
 import { visit } from './route'
@@ -55,15 +55,14 @@ export function Scarves() {
   const [open, setOpen] = useState<string | null>(null), [tell, setTell] = useState<string | null>(null), [sure, setSure] = useState(false), [share, setShare] = useState<{ make: () => Promise<Blob>; name: string } | null>(null)
   const p = open ? b.periods[open] : null, days = streak(pr, s.today)
   const now = current(b, s.today), rest = list.filter(q => q.start !== now?.start)
-  return <div className="page scarfpage">
+  return <div className="page wide2 scarfpage">
       <h1>{t('drawer')}</h1>
       {days > 0 && <p className="tiprow" id="streak"><b>{days} {t('streakL')}</b><Tip>{t('rules')}</Tip></p>}
       {!list.length && <a className="btn pri" href="/today">{t('planTitle')}</a>}
-      {now && <Current p={now} onStory={() => setTell(now.start)} onShare={() => setShare({ make: () => shareImage('scarf', [now], t('myScarf', { m: month(now) })), name: `purl-${now.start}.png` })} />}
-      {rest.length > 0 && <h2>{t('earlier')}</h2>}
-      <div className="cards scarves">{rest.map(q => <button key={q.start} className="card" onClick={() => { setSure(false); setOpen(q.start) }}><Knit className="swatch" deps={[q, pr.look, s.today]} draw={(cv, w) => { const { g, R } = setup(cv, w, w * 1.15); cv.style.height = w * 1.15 + 'px'; paintSwatch(g, R, q, s.today, pr.look, 0, 0, w, w * 1.15) }} /><span className="cname">{label(q)}</span></button>)}</div>
-    {years.map(y => { const ps = list.filter(q => yearOf(q) === y); return <section className="blanket panel" key={y}><div><Title tip={t('blanketHint')}>{t('blanket', { y })}</Title><button className="line" onClick={() => setShare({ make: () => shareImage('blanket', ps, t('myBlanket', { y })), name: `purl-${y}.png` })}>{t('share')}</button></div>
-      <Knit label={t('blanket', { y })} deps={[b, pr.look, s.today, pr.lang]} draw={(cv, w) => { const h = w * .762, { g, R } = setup(cv, w, h); paintBlanket(g, R, ps, s.today, pr.look, 0, 0, w) }} /></section> })}
+      <Split even a={<>{now && <Current p={now} onStory={() => setTell(now.start)} onShare={() => setShare({ make: () => shareImage('scarf', [now], t('myScarf', { m: month(now) })), name: `purl-${now.start}.png` })} />}
+        {years.map(y => { const ps = list.filter(q => yearOf(q) === y); return <section className="blanket panel" key={y}><div><Title tip={t('blanketHint')}>{t('blanket', { y })}</Title><button className="line" onClick={() => setShare({ make: () => shareImage('blanket', ps, t('myBlanket', { y })), name: `purl-${y}.png` })}>{t('share')}</button></div>
+      <Knit label={t('blanket', { y })} deps={[b, pr.look, s.today, pr.lang]} draw={(cv, w) => { const h = w * .762, { g, R } = setup(cv, w, h); paintBlanket(g, R, ps, s.today, pr.look, 0, 0, w) }} /></section> })}</>} b={rest.length > 0 && <><h2>{t('earlier')}</h2>
+      <div className="cards scarves">{rest.map(q => <button key={q.start} className="card" onClick={() => { setSure(false); setOpen(q.start) }}><Knit className="swatch" deps={[q, pr.look, s.today]} draw={(cv, w) => { const { g, R } = setup(cv, w, w * 1.15); cv.style.height = w * 1.15 + 'px'; paintSwatch(g, R, q, s.today, pr.look, 0, 0, w, w * 1.15) }} /><span className="cname">{label(q)}</span></button>)}</div></>} />
     <Modal open={!!p && !tell && !share} onClose={() => setOpen(null)} title={p ? label(p) : ''}>{p && <><Knit className="scarf" label={label(p)} deps={[p, pr.look]} draw={(cv, w) => { paintScarf(cv, p, calc(p, s.today), { look: pr.look, width: Math.min(w, 420), chart: false }) }} />
       <div className="row"><button className="pri" onClick={() => setTell(p.start)}>{t('story')}</button><button className="line" onClick={() => setShare({ make: () => shareImage('scarf', [p], t('myScarf', { m: month(p) })), name: `purl-${p.start}.png` })}>{t('share')}</button><a className="btn line" href={`/month?m=${p.start}`}>{t('openMonth')}</a>
         <button className="text" onClick={() => { if (!sure) return setSure(true); const old = p; setOpen(null); changeBook(d => { delete d.periods[old.start] }); toast(t('unravelled'), () => changeBook(d => { d.periods[old.start] ??= old })) }}>{t(sure ? 'unravelSure' : 'unravel')}</button></div></>}</Modal>

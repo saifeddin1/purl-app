@@ -224,3 +224,10 @@ label.tiprow>.inline{flex:1 0 100%}.admin .charts{margin-top:24px}.band .tiprow{
 .bar>span.tenths{display:flex;gap:3px;background:none;border-radius:0;overflow:visible}.bar .tenths i{flex:0 1 12px;height:auto;aspect-ratio:1;min-width:0;border-radius:50%;background:var(--line)}
 .mywools .it,.books .it{grid-template-columns:12px minmax(0,1fr) 40px}.mywools .it .inline{grid-column:auto}[dir=rtl] .wt .r,[dir=rtl] .report .r{text-align:left}
 .inhand{display:flex;align-items:center;gap:8px;justify-self:start;padding:0;border-radius:8px;font:inherit;text-align:start;min-height:44px}.inhand svg{flex:none}
+/* Wide screens: the same width and two columns as Today. On a phone the two sides become one list, in the order below. */
+.split2{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.split2>div{display:contents}.split2 :is(#afford,#cushion){order:-1}.shopping .split2>div:last-child>*{order:-1}.scarfpage .blanket,#longview .split2>div:nth-child(2)>*{order:1}
+@media(min-width:900px){.page.wide2{max-width:1120px}.split2{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}.split2.even{grid-template-columns:repeat(2,minmax(0,1fr))}.split2>div{display:grid;gap:20px;align-content:start;grid-template-columns:minmax(0,1fr)}.split2:has(>div:empty){grid-template-columns:minmax(0,1fr)}.split2>div:empty{display:none}.split2>div:nth-child(3){grid-column:1/-1}.split2 .grid7{max-width:none}
+@media(min-height:860px){.split2.stay>div:nth-child(2){position:sticky;top:84px}}
+#owe:has(.debt~.debt){grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}#owe>:not(.debt){grid-column:1/-1}}
+.rbody{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr)}
+@media screen and (min-width:900px){.rbody{display:block;columns:2;column-gap:24px}.rbody>section{break-inside:avoid;margin-bottom:20px}}
