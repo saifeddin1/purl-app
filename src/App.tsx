@@ -4,7 +4,7 @@ import { api, bookId, changeProfile, enter, plusShown, profile, set, tidyUp, use
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
 import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
-import { Ball, Knit, Toast } from './ui'
+import { Ball, Knit, Logo, Toast } from './ui'
 import { Landing, sample } from './Landing'
 import { Today } from './Today'
 import { Month, billReminders } from './Month'
@@ -35,14 +35,14 @@ export function App() {
   // Once logged in, the front page and the account forms lead inside. A superadmin starts at the dashboard.
   const inward = s.ready && !!s.user && ['', 'login', 'signup'].includes(page), first = s.user?.role === 'super' ? '/admin' : '/today'
   useEffect(() => { if (inward) visit(first, true) }, [inward, first])
-  if (!s.ready) return <div className="wait0">Purl{s.offline && <p>{t('e_offline')}</p>}</div>
+  if (!s.ready) return <div className="wait0"><Logo />{s.offline && <p>{t('e_offline')}</p>}</div>
   // Visitors see the landing page; links into the app, gifts and invites go to the account form.
   const inside = TABS.some(x => x[0] === page) || page === 'shop' || page === 'settings' || page === 'admin' || page === 'report', auth = inside || ['signup', 'login'].includes(page) || (['gift', 'join'].includes(page) && !!arg), landing = !s.user && !page, admin = s.user?.role === 'super'
   const missing = !!page && (!isPage(location.pathname) || (page === 'admin' && !!s.user && !admin) || (page === 'report' && !!s.user && !plusShown()))
   const body = missing ? <NotFound /> : landing ? <Landing /> : !s.user ? <Welcome key={['login', 'signup'].includes(page) ? 'account' : page} page={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'month' ? <Month /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Suspense fallback={null}><Settings /></Suspense> : page === 'report' ? <Suspense fallback={null}><Report /></Suspense> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
   const boss = admin && page === 'admin', here = missing || !auth ? '' : page
   return <>
-    <header className="top"><div className="in"><a className="logo" href={s.user ? '/today' : '/'}>Purl</a>
+    <header className="top"><div className="in"><a className="home" href={s.user ? '/today' : '/'}><Logo short={!!s.user} /></a>
       {s.user ? <><nav aria-label="Purl">{TABS.filter(x => !profile().simple || ['today', 'month', 'goals'].includes(x[0])).map(([k, n, d]) => <a key={k} href={'/' + k} aria-current={here === k ? 'page' : undefined}><i><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg></i><span>{t(n)}</span></a>)}</nav>
         <div className="me">{s.user.role === 'super' && <a href="/admin" className="adminlink" aria-current={here === 'admin' ? 'page' : undefined}>Admin</a>}{!profile().simple && <a href="/shop" className="purse" aria-current={here === 'shop' ? 'page' : undefined} aria-label={`${stitches(profile())} ${t('stitchesL')}. ${t('shop')}`} title={t('level', { n: level(profile()) + 1 })}><Ball c="#25887b" /><b>{stitches(profile()).toLocaleString('en-US')}</b></a>}<a href="/settings" className="gear" aria-label={t('settings')} aria-current={here === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.500-4 4.500-6 8-6s6.500 2 8 6" /></svg></a></div></>
         : landing ? <div className="row"><ThemeSwitch /><a className="btn text" href="/login">{t('login')}</a><a className="btn pri wide-only" href="/signup">{t('l_cta')}</a></div>
