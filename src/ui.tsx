@@ -5,6 +5,17 @@ import { CREAM, baseColor, paintGrid } from './knit'
 import { allCurrencies, sym, t } from './i18n'
 import { set, toast, useApp } from './store'
 
+/** The logo: the P is a scarf. It takes the text color around it; only the stripes keep their own. `short` is the P alone. */
+export const Logo = ({ short }: { short?: boolean }) => <svg className={short ? 'logo short' : 'logo'} role="img" aria-label="Purl" viewBox={short ? '-14 -682 571 766' : '-14 -722 1894 806'} fill="currentColor">
+  <path d="M80 -40V-500A100 100 0 0 1 180 -600H330A145 145 0 0 1 330 -310H184" fill="none" stroke="currentColor" strokeWidth="160" />
+  <path d="M0 -190H160V-140H0z" fill="#e2452f" /><path d="M0 -115H160V-65H0z" fill="#f2b233" />
+  <path d="M14 -46L2 64M58 -46L53 68M102 -46L107 68M146 -46L158 64" stroke="currentColor" strokeWidth="28" strokeLinecap="round" />
+  {!short && <>
+    <path transform="translate(578 0) scale(1 -1)" d="M243 -14Q149 -14 101.5 49.5Q54 113 54 243V528H216V264Q216 190 238 153.5Q260 117 305 117Q332 117 351.5 130.5Q371 144 384.5 168.5Q398 193 404.5 225Q411 257 411 295V528H572V0H444L441 163H421Q406 101 383.5 61.5Q361 22 327 4Q293 -14 243 -14Z" />
+    <path transform="translate(1212 0) scale(1 -1)" d="M62 0V528H194L197 349H217Q224 419 243.5 460.5Q263 502 299.5 521Q336 540 390 540Q398 540 408 539.5Q418 539 431 537L425 365Q409 373 390.5 375.5Q372 378 358 378Q319 378 290.5 363Q262 348 245.5 317Q229 286 224 239V0Z" /><path d="M1720 0V-720H1878V0z" />
+  </>}
+</svg>
+
 /** A canvas that repaints when its box, the theme, the fonts or `deps` change. */
 export function Knit({ draw, deps, label, className, onClick }: { draw: (cv: HTMLCanvasElement, w: number) => void; deps: unknown[]; label?: string; className?: string; onClick?: (e: React.MouseEvent<HTMLCanvasElement>) => void }) {
   const ref = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), f = useRef(draw); f.current = draw
