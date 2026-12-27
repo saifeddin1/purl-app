@@ -2,6 +2,7 @@ node_modules
 dist
 data
 .env
+.env.docker
 screenshots/
 video/
 .DS_Store

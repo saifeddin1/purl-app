@@ -24,19 +24,20 @@ export function Report() {
   const rows = [...by.values()].sort((x, y) => y.a - x.a), top = Math.max(1, ...rows.map(r => r.a))
   const name = (p: Period) => dMonth(+p.start.slice(8) > 15 ? p.end : p.start), end = l.at(-1)!.end < s.today ? l.at(-1)!.end : s.today
   const debts = (profile().debts ?? []).filter(d => oweLeft(d) > 0)
-  return <div className="page report">
+  return <div className="page wide2 report">
     <div className="row between noprint"><Seg label={t('report')} value={span} options={[['month', t('r_month')], ['three', t('r_three')], ['year', t('r_year')]]} pick={setSpan} /><button className="pri" id="print" onClick={() => print()}>{t('savePdf')}</button></div>
     <header className="rhead"><h1>{t('report')}</h1><p>{info().name}, {dShort(l[0].from)} {l[0].from.slice(0, 4)} – {dShort(end)} {end.slice(0, 4)}</p></header>
-    <section><h2>{t('r_summary')}</h2><dl className="sums">
+    <div className="rbody"><section><h2>{t('r_summary')}</h2><dl className="sums">
       <div><dt>{t('moneyInL')}</dt><dd dir="ltr">{m(income)}</dd></div><div><dt>{t('r_bills')}</dt><dd dir="ltr">{m(bills)}</dd></div><div><dt>{t('r_spent')}</dt><dd dir="ltr">{m(spent)}</dd></div>
       <div><dt>{t('moneyOutL')}</dt><dd dir="ltr">{m(out)}</dd></div><div><dt>{t('savedL')}</dt><dd dir="ltr">{m(saved)}</dd></div>{income > 0 && <div><dt>{t('r_rate')}</dt><dd>{Math.round(saved / income * 100)}%</dd></div>}</dl></section>
     {rows.length > 0 && <section><h2>{t('where')}</h2>{rows.map(r => <div className="bar" key={r.name}><span>{r.name}</span><span><i style={{ width: r.a / top * 100 + '%', background: r.color }} /></span><b dir="ltr">{m(r.a)}</b></div>)}</section>}
     {l.length > 1 && <section><h2>{t('byMonth')}</h2><table><thead><tr><th>{t('month')}</th><th className="r">{t('moneyInL')}</th><th className="r">{t('r_spent')}</th><th className="r">{t('r_bills')}</th></tr></thead>
       <tbody>{l.map(p => <tr key={p.start}><td>{name(p)}</td><td className="r" dir="ltr">{m(incomeOf(p))}</td><td className="r" dir="ltr">{m(round(upto(p).reduce((z, x) => z + x.a, 0)))}</td><td className="r" dir="ltr">{m(billsOf(p))}</td></tr>)}</tbody></table></section>}
-    {l.length === 1 && <section><h2>{t('r_days')}</h2><table><tbody>{Array.from({ length: Math.min(31, Math.round((Date.parse(end) - Date.parse(l[0].from)) / 864e5) + 1) }, (_, i) => addDays(l[0].from, i)).map(d => { const a = round(upto(l[0]).filter(x => x.d === d).reduce((z, x) => z + x.a, 0)); return <tr key={d}><td>{dShort(d)}</td><td className="r" dir="ltr">{a ? m(a) : '–'}</td></tr> })}</tbody></table></section>}
     {l.at(-1)!.bills.length > 0 && <section><h2>{t('billsTab')}</h2><table><tbody>{l.at(-1)!.bills.map(x => <tr key={x.id}><td>{x.n}</td><td>{l.at(-1)!.paid.includes(x.id) ? t('paid') : ''}</td><td className="r" dir="ltr">{m(x.a)}</td></tr>)}</tbody></table></section>}
     {debts.length > 0 && <section><h2>{t('owe')}</h2><table><tbody>{debts.map(d => <tr key={d.id}><td>{d.n}</td><td className="r" dir="ltr">{m(oweLeft(d))}</td></tr>)}</tbody></table></section>}
     {b.goals.length > 0 && <section><h2>{t('goals')}</h2><table><tbody>{b.goals.map(g => <tr key={g.id}><td>{g.who ? t('forWho', { w: g.who }) : g.n}</td><td className="r">{t('saved', { a: m(partsOf(g).have), b: m(g.target) })}</td></tr>)}</tbody></table></section>}
+    {l.length === 1 && <section><h2>{t('r_days')}</h2><table><tbody>{Array.from({ length: Math.min(31, Math.round((Date.parse(end) - Date.parse(l[0].from)) / 864e5) + 1) }, (_, i) => addDays(l[0].from, i)).map(d => { const a = round(upto(l[0]).filter(x => x.d === d).reduce((z, x) => z + x.a, 0)); return <tr key={d}><td>{dShort(d)}</td><td className="r" dir="ltr">{a ? m(a) : '–'}</td></tr> })}</tbody></table></section>}
+    </div>
     <p className="soft small">{t('madeWith')}</p>
   </div>
 }

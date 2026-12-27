@@ -9,7 +9,7 @@ import { MyWools, PlusRow } from './Plus'
 import { Books } from './Books'
 import { wool } from './wools'
 import { meow, quiet, setQuiet } from './meow'
-import { LinkBox, Seg, Tip, copy, saveFile } from './ui'
+import { LinkBox, Seg, Split, Tip, copy, saveFile } from './ui'
 import { setTheme, theme, type Theme } from './theme'
 
 let install: any = null
@@ -33,10 +33,10 @@ export function Settings() {
   const payday = (d: number) => { const day = Math.min(28, Math.max(1, d)), today = s.today; if (day === b.payday) return; changeBook(x => setPayday(x, day, today)); const p = current(book(), today); toast(p ? t('paydaySaved', { d: dShort(p.end) }) : t('planSaved')) }
   const owned = ITEMS.filter(i => i.kind === 'bg' && pr.owned.includes(i.id))
   const codes = [...new Set([...allCurrencies().list.map(c => c.code), b.cur])]
-  return <div className="page settings">
+  return <div className="page wide2 settings">
     <h1>{t('settings')}</h1>
     <PlusRow />
-    <section className="panel prefs">
+    <Split even a={<section className="panel prefs">
       <div className="pref"><span>{t('themeGroup')}</span>
         <Seg label={t('themeGroup')} value={look} options={[['light', t('themeL')], ['dark', t('themeD')], ['auto', t('themeA')]]} pick={v => { setLook(v); setTheme(v) }} /></div>
       <div className="pref"><span>{t('language')}</span>
@@ -51,8 +51,7 @@ export function Settings() {
         <div className="stepper"><button type="button" aria-label={t('dayMinus')} disabled={b.payday <= 1} onClick={() => payday(b.payday - 1)}>−</button><output id="spay">{b.payday}</output><button type="button" aria-label={t('dayPlus')} disabled={b.payday >= 28} onClick={() => payday(b.payday + 1)}>+</button></div></div>
       <label className="pref"><span className="tiprow">{t('simpleMode')}<Tip>{t('simpleHint')}</Tip></span><input id="simplemode" type="checkbox" checked={!!pr.simple} onChange={e => { const v = e.target.checked; changeProfile(p => { p.simple = v }) }} /></label>
       <label className="pref"><span>{t('catSounds')}</span><input id="catsound" type="checkbox" checked={sound} onChange={e => { setQuiet(!e.target.checked); setSound(e.target.checked); if (e.target.checked) meow('happy') }} /></label>
-    </section>
-    <section className="panel list-rows">
+    </section>} b={<section className="panel list-rows">
       <details id="books"><summary>{t('books')}</summary><Books /></details>
       <details id="mywools"><summary>{t('myWools')}</summary><MyWools /></details>
       <details><summary>{t('theCat')}</summary><CatName key={pr.cat} /></details>
@@ -64,7 +63,7 @@ export function Settings() {
         {ready ? <div className="invite"><p>{t('importSure', { b: info().name })}</p><button className="pri" id="doimport" onClick={() => { const x = ready.book; const l = ready.debts; changeBook(d => { for (const k of ['basket', 'days', 'asked', 'cushion', 'freed'] as const) delete d[k]; Object.assign(d, structuredClone(x)) }); if (l) changeProfile(q => { q.debts = structuredClone(l) }); setReady(null); setText(''); toast(t('imported', { n: Object.keys(x.periods).length })) }}>{t('importIt')}</button></div> : text.trim() && <button className="line" id="readpaste" onClick={() => load(text)}>{t('importIt')}</button>}</details>
       <details><summary>{t('changePw')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/password', { password: old, next: nw }); setOld(''); setNw(''); toast(t('pwChanged')) })}><input hidden readOnly autoComplete="username" value={me().email} /><label>{t('oldPw')}<input id="oldpw" type="password" autoComplete="current-password" value={old} onChange={e => setOld(e.target.value)} /></label><label>{t('newPw')}<input id="newpw" type="password" autoComplete="new-password" value={nw} onChange={e => setNw(e.target.value)} placeholder={t('pwHint')} /></label><div><button className="line">{t('changePw')}</button></div></form></details>
       <details><summary className="hot">{t('deleteAcc')}</summary><form className="form" onSubmit={run(async () => { await api('POST', '/delete-account', { password: del }); set({ user: null }); visit('/') })}><p>{t('deleteHint')}</p><label>{t('password')}<input id="delpw" type="password" autoComplete="current-password" value={del} onChange={e => setDel(e.target.value)} /></label><div><button className="line hot">{t('deleteAcc')}</button></div></form></details>
-    </section>
+    </section>} />
     <div className="row between nowrap account"><bdi className="soft small">{me().email}</bdi><button className="line" id="logout" onClick={() => logout()}>{t('logout')}</button></div>
   </div>
 }

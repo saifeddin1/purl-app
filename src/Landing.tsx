@@ -7,7 +7,7 @@ import { sayExample } from '../shared/currency'
 import { baseColor, cells, paintRow, paintScarf } from './knit'
 import { CatArt } from './cat'
 import { meow } from './meow'
-import { Ball, Knit } from './ui'
+import { Ball, Knit, Logo } from './ui'
 import { PLANS, PRICES, priceIn } from '../shared/plus'
 import { PLUS_FEATURES } from './Plus'
 
@@ -86,7 +86,7 @@ export function Landing() {
 
     <section className="band alt"><div className="in last"><button className="pet" aria-label={t('theCat')} onClick={() => meow('touch')}><CatArt mood="idle" scarf={['food', 'cafe', 'move']} /></button><div><h2>{t('l_endT')}</h2><Start /></div></div></section>
 
-    <footer className="band foot"><div className="in row between"><span className="logo">Purl</span>
+    <footer className="band foot"><div className="in row between"><Logo />
       <div className="row">{LANGS.map(([k, n]) => <button key={k} lang={k} className="text" aria-pressed={lang() === k} onClick={() => { setGuestLang(k); set({}) }}>{n}</button>)}</div>
       <a className="btn text" href="/login">{t('login')}</a></div></footer>
   </div>

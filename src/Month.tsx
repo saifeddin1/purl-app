@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { CATS, COL, FIX, afford, billDate, calc, current, dueSoon, isFix, num, round, sorted, type Period, uid } from '../shared/logic'
 import { app, book, bookId, canPlan, changeBook, me, profile, toast, useApp } from './store'
 import { comma, signed, dDow, dLong, dMon, dMonth, dMonthYear, dShort, money, n2, sym, t } from './i18n'
-import { Modal, RowMenu, Seg, Tip, Title } from './ui'
+import { Modal, RowMenu, Seg, Split, Tip, Title } from './ui'
 import { Owe } from './Owe'
 import { nextMonth, removeIn } from './Lasting'
 import { BigDays, PullOut, Worth } from './Extras'
@@ -28,7 +28,7 @@ export function Month() {
   const list = sorted(b).filter(q => q.start <= s.today).reverse(), p = (at.m && b.periods[at.m]) || cur, i = list.findIndex(q => q.start === p.start)
   const go = (v: View, m: string) => { setAt({ v, m }); visit(`/month?v=${v}${m === cur.start ? '' : '&m=' + m}`, true) }
   const C = calc(p, s.today), live = p.start === cur.start, spent = p.sp.reduce((a, x) => a + x.a, 0), m = (n: number) => money(n, b.cur)
-  return <div className="page">
+  return <div className="page wide2">
     <div className="row between nowrap">
       <div><h1>{dMonthYear(monthDay(p))}</h1>{!p.start.endsWith('-01') && <p className="soft small">{dShort(p.start)} – {dShort(p.end)}</p>}</div>
       <div className="row nowrap"><button className="icon" aria-label={t('prevMonth')} disabled={i <= 0} onClick={() => go(at.v, list[i - 1].start)}>‹</button><button className="icon" aria-label={t('nextMonth')} disabled={i >= list.length - 1} onClick={() => go(at.v, list[i + 1].start)}>›</button></div>
@@ -37,16 +37,14 @@ export function Month() {
       <dl className="totals"><div><dt>{t('spentSoFar')}</dt><dd dir="ltr">{m(spent)}</dd></div><div><dt>{t('leftLabel')}</dt><dd dir="ltr">{m(C.left)}</dd></div></dl>
     </section>
     <Seg label={t('month')} value={at.v} options={[['spending', t('spending')], ['bills', t('billsTab')], ['owe', t('owe')], ['insights', t('insights')]]} pick={v => go(v, p.start)} />
-    {at.v === 'spending' && <>{live && <Afford />}<section className="panel" id="every"><h2>{t('every')}</h2>{Object.values(b.periods).some(q => q.sp.length) ? <Search><ByDay p={p} key={p.start} /></Search> : <ByDay p={p} key={p.start} />}</section>{!!p.ins?.length && <CameIn p={p} />}</>}
+    {at.v === 'spending' && <Split stay a={<section className="panel" id="every"><h2>{t('every')}</h2>{Object.values(b.periods).some(q => q.sp.length) ? <Search><ByDay p={p} key={p.start} /></Search> : <ByDay p={p} key={p.start} />}</section>} b={<>{live && <Afford />}{!!p.ins?.length && <CameIn p={p} />}</>} />}
     {at.v === 'owe' && <Owe p={cur} />}
-    {at.v === 'bills' && <><Bills p={p} edit={canPlan() && <button className="text" id="editplan" onClick={() => setPlan(true)}>{t('editPlan')}</button>} />{live && <BigDays p={cur} />}{live && hasPlus(me().plus, s.today) && <WhatIf />}</>}
+    {at.v === 'bills' && <Split even a={<Bills p={p} edit={canPlan() && <button className="text" id="editplan" onClick={() => setPlan(true)}>{t('editPlan')}</button>} />} b={live && <><BigDays p={cur} />{hasPlus(me().plus, s.today) && <WhatIf />}</>} />}
     {at.v === 'insights' && <>
-      <ByMonth p={p} list={list} />
+      <Split even a={<><ByMonth p={p} list={list} />
       <section className="panel" id="where"><div className="row between nowrap"><Title tip={t('limitsHint')}>{t('where')}</Title><button className="text" id="limits" onClick={() => setLim(true)}>{t('limitsBtn')}</button></div>
         <Where p={p} />
-        <div className="row">{!p.sp.length ? <a className="btn line" href="/today">{t('logIt')}</a> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}{live && <a className="btn text" id="toreport" href="/report">{t('report')}</a>}</div></section>
-      <DayHeat p={p} />
-      <Worth />
+        <div className="row">{!p.sp.length ? <a className="btn line" href="/today">{t('logIt')}</a> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}{live && <a className="btn text" id="toreport" href="/report">{t('report')}</a>}</div></section></>} b={<><DayHeat p={p} /><Worth /></>} />
       {live && <LongView />}</>}
     <PullOut p={p} open={pull} onClose={() => setPull(false)} />
     <Modal open={lim} onClose={() => setLim(false)} title={t('limitsBtn')} tip={t('limitsHint')}>{lim && <Limits done={() => setLim(false)} />}</Modal>
@@ -90,13 +88,11 @@ function LongView() {
   if (!hasPlus(me().plus, s.today)) return <section className="panel" id="longview"><h2>{t('longView')}</h2><div className="row tiprow"><p className="soft">{t('longPlus')}</p><UpgradeButton /></div></section>
   const q = quarterTrend(b, s.today), y = yearView(b, s.today), back = comesBack(b, s.today), name = (k: string) => wool({ c: (CATS as readonly string[]).includes(k) ? k as never : 'other', k: (CATS as readonly string[]).includes(k) ? undefined : k })
   if (!q && !y && !back.length) return null
-  return <section className="panel" id="longview"><h2>{t('longView')}</h2>
-    {q && <><h3>{t('q3', { a: dShort(q.from), b: dShort(q.to) })}</h3><p>{Math.abs(q.now.all - q.was.all) < Math.max(10, q.was.all * .03) ? t('q3same', { a: m(q.now.all) }) : t(q.now.all < q.was.all ? 'q3less' : 'q3more', { a: m(q.now.all), d: m(Math.abs(round(q.now.all - q.was.all))) })}</p>
-      {q.moves.length > 0 && <BeforeAfter before={t('chBefore')} now={t('chNow')} rows={q.moves.slice(0, 5).map(x => { const w = name(x.k); return { key: x.k, name: w.name, color: w.color, was: x.was, now: x.now, diff: signed(x.diff, b.cur) } })} />}</>}
-    {y && <><h3>{t('y12', { n: y.months })}</h3><p>{t('y12t', { a: m(y.all), b: m(y.avg), m: dMonth(monthDay(y.top.p)), c: m(y.top.a) })}</p>
-      <Lines area label={t('y12', { n: y.months })} lines={[{ name: '', values: y.each.map(z => z.a), main: true }]} avg={{ v: y.avg, t: t('chAvg', { a: m(y.avg) }) }} ticks={[0, Math.floor((y.each.length - 1) / 2), y.each.length - 1].map(i => ({ i, t: dMon(monthDay(y.each[i].p)) }))} tip={i => <><small>{dMonthYear(monthDay(y.each[i].p))}</small><b dir="ltr">{m(y.each[i].a)}</b></>} /></>}
-    {back.length > 0 && <><div className="tiprow"><h3>{t('comesBack')}</h3><Tip>{t('comesBackHint')}</Tip></div><ul className="rows">{back.slice(0, 5).map(x => { const w = wool(x); return <li key={x.n}><button type="button" className="open it" aria-expanded={open === x.n} onClick={() => setOpen(open === x.n ? '' : x.n)}><i style={{ background: w.color }} /><span>{x.n}<small>{t('inMonths', { n: x.months })}</small></span><b dir="ltr">{t('pr_month', { a: m(x.perMonth) })}</b></button>
-      {open === x.n && <ul className="sub">{x.items.slice(0, 12).map((z, i) => <li key={i}><span>{dShort(z.d)}</span><b dir="ltr">{m(z.a)}</b></li>)}</ul>}</li> })}</ul></>}</section>
+  return <section className="panel" id="longview"><h2>{t('longView')}</h2><Split even a={
+    q && <><h3>{t('q3', { a: dShort(q.from), b: dShort(q.to) })}</h3><p>{Math.abs(q.now.all - q.was.all) < Math.max(10, q.was.all * .03) ? t('q3same', { a: m(q.now.all) }) : t(q.now.all < q.was.all ? 'q3less' : 'q3more', { a: m(q.now.all), d: m(Math.abs(round(q.now.all - q.was.all))) })}</p>
+      {q.moves.length > 0 && <BeforeAfter before={t('chBefore')} now={t('chNow')} rows={q.moves.slice(0, 5).map(x => { const w = name(x.k); return { key: x.k, name: w.name, color: w.color, was: x.was, now: x.now, diff: signed(x.diff, b.cur) } })} />}</>} b={back.length > 0 && <><div className="tiprow"><h3>{t('comesBack')}</h3><Tip>{t('comesBackHint')}</Tip></div><ul className="rows">{back.slice(0, 5).map(x => { const w = wool(x); return <li key={x.n}><button type="button" className="open it" aria-expanded={open === x.n} onClick={() => setOpen(open === x.n ? '' : x.n)}><i style={{ background: w.color }} /><span>{x.n}<small>{t('inMonths', { n: x.months })}</small></span><b dir="ltr">{t('pr_month', { a: m(x.perMonth) })}</b></button>
+      {open === x.n && <ul className="sub">{x.items.slice(0, 12).map((z, i) => <li key={i}><span>{dShort(z.d)}</span><b dir="ltr">{m(z.a)}</b></li>)}</ul>}</li> })}</ul></>} c={y && <><h3>{t('y12', { n: y.months })}</h3><p>{t('y12t', { a: m(y.all), b: m(y.avg), m: dMonth(monthDay(y.top.p)), c: m(y.top.a) })}</p>
+      <Lines area label={t('y12', { n: y.months })} lines={[{ name: '', values: y.each.map(z => z.a), main: true }]} avg={{ v: y.avg, t: t('chAvg', { a: m(y.avg) }) }} ticks={[0, Math.floor((y.each.length - 1) / 2), y.each.length - 1].map(i => ({ i, t: dMon(monthDay(y.each[i].p)) }))} tip={i => <><small>{dMonthYear(monthDay(y.each[i].p))}</small><b dir="ltr">{m(y.each[i].a)}</b></>} /></>} /></section>
 }
 /** Which day stands for a month, whatever day it starts on. */
 const monthDay = (q: Period) => (+q.start.slice(8) > 15 ? q.end : q.start)
