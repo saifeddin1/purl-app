@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CATS, COL, FIX, afford, billDate, calc, current, dueSoon, isFix, num, round, sorted, type Period, uid } from '../shared/logic'
-import { app, book, bookId, canPlan, changeBook, me, profile, toast, useApp } from './store'
+import { app, book, bookId, canPlan, changeBook, me, plusShown, profile, toast, useApp } from './store'
 import { comma, signed, dDow, dLong, dMon, dMonth, dMonthYear, dShort, money, n2, sym, t } from './i18n'
 import { Modal, RowMenu, Seg, Split, Tip, Title } from './ui'
 import { Owe } from './Owe'
@@ -44,7 +44,7 @@ export function Month() {
       <Split even a={<><ByMonth p={p} list={list} />
       <section className="panel" id="where"><div className="row between nowrap"><Title tip={t('limitsHint')}>{t('where')}</Title><button className="text" id="limits" onClick={() => setLim(true)}>{t('limitsBtn')}</button></div>
         <Where p={p} />
-        <div className="row">{!p.sp.length ? <a className="btn line" href="/today">{t('logIt')}</a> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}{live && <a className="btn text" id="toreport" href="/report">{t('report')}</a>}</div></section></>} b={<><DayHeat p={p} /><Worth /></>} />
+        <div className="row">{!p.sp.length ? <a className="btn line" href="/today">{t('logIt')}</a> : <button className="line" id="pull" onClick={() => setPull(true)}>{t('pull')}</button>}{live && plusShown() && <a className="btn text" id="toreport" href="/report">{t('report')}</a>}</div></section></>} b={<><DayHeat p={p} /><Worth /></>} />
       {live && <LongView />}</>}
     <PullOut p={p} open={pull} onClose={() => setPull(false)} />
     <Modal open={lim} onClose={() => setLim(false)} title={t('limitsBtn')} tip={t('limitsHint')}>{lim && <Limits done={() => setLim(false)} />}</Modal>
@@ -85,6 +85,7 @@ function WhatIf() {
 /** Plus: three months against three, the last year, and purchases that keep coming back. */
 function LongView() {
   const s = useApp(), b = book(), m = (n: number) => money(n, b.cur), [open, setOpen] = useState('')
+  if (!plusShown()) return null
   if (!hasPlus(me().plus, s.today)) return <section className="panel" id="longview"><h2>{t('longView')}</h2><div className="row tiprow"><p className="soft">{t('longPlus')}</p><UpgradeButton /></div></section>
   const q = quarterTrend(b, s.today), y = yearView(b, s.today), back = comesBack(b, s.today), name = (k: string) => wool({ c: (CATS as readonly string[]).includes(k) ? k as never : 'other', k: (CATS as readonly string[]).includes(k) ? undefined : k })
   if (!q && !y && !back.length) return null

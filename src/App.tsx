@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { calc, level, stitches } from '../shared/logic'
-import { api, bookId, changeProfile, enter, profile, set, tidyUp, useApp } from './store'
+import { api, bookId, changeProfile, enter, plusShown, profile, set, tidyUp, useApp } from './store'
 import { LANGS, errText, lang, setGuestLang, t, type Key } from './i18n'
 import { ThemeSwitch } from './theme'
 import { paintScarf } from './knit'
@@ -38,7 +38,7 @@ export function App() {
   if (!s.ready) return <div className="wait0">Purl{s.offline && <p>{t('e_offline')}</p>}</div>
   // Visitors see the landing page; links into the app, gifts and invites go to the account form.
   const inside = TABS.some(x => x[0] === page) || page === 'shop' || page === 'settings' || page === 'admin' || page === 'report', auth = inside || ['signup', 'login'].includes(page) || (['gift', 'join'].includes(page) && !!arg), landing = !s.user && !page, admin = s.user?.role === 'super'
-  const missing = !!page && (!isPage(location.pathname) || (page === 'admin' && !!s.user && !admin))
+  const missing = !!page && (!isPage(location.pathname) || (page === 'admin' && !!s.user && !admin) || (page === 'report' && !!s.user && !plusShown()))
   const body = missing ? <NotFound /> : landing ? <Landing /> : !s.user ? <Welcome key={['login', 'signup'].includes(page) ? 'account' : page} page={page} old={inside || page === 'login'} gift={page === 'gift' ? arg : ''} invited={page === 'join'} /> : page === 'month' ? <Month /> : page === 'scarves' ? <Scarves /> : page === 'goals' ? <Goals /> : page === 'shop' ? <Shop /> : page === 'together' ? <Together /> : page === 'settings' ? <Suspense fallback={null}><Settings /></Suspense> : page === 'report' ? <Suspense fallback={null}><Report /></Suspense> : page === 'gift' && arg ? <GiftPage code={arg} key={arg} /> : page === 'join' && arg ? <JoinPage code={arg} /> : <Today />
   const boss = admin && page === 'admin', here = missing || !auth ? '' : page
   return <>

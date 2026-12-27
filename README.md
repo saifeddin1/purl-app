@@ -50,6 +50,10 @@ To choose the login yourself, set `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` (
 
 The dashboard shows counts and dates, never what anyone spends. A downloaded backup does hold everything, so keep it private. Daily backups are kept in `backups/` beside the database. Every backup is deleted after 7 days, which you can change in the dashboard; the newest always stays.
 
+## Prices and upgrades
+
+Hidden until you tick "Show prices and upgrades" under Site controls in the dashboard. That one switch covers the pricing table on the front page and every Purl Plus offer in the app. People who already have Plus keep it either way.
+
 ## Demo account
 
 Set `DEMO_EMAIL` and `DEMO_PASSWORD` and the next start creates that account with a year of made-up spending, if the email has no account yet. An existing account is never changed. This repository is public, so keep the password on the server, in `/opt/purl/docker-compose.override.yml`:

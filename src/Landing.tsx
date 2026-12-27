@@ -79,7 +79,7 @@ export function Landing() {
     <section className="band deep" id="features"><div className="in"><h2>{t('l_feat')}</h2>
       <div className="feats">{[1, 2, 3, 4, 5, 6].map(i => <div key={i}><h3>{t('l_f' + i)}</h3><p>{t('l_f' + i + 't', { x: sayExample(allCurrencies().def, lang()) })}</p></div>)}</div></div></section>
 
-    <Pricing />
+    {s.sell && <Pricing />}
 
     <section className="band" id="faq"><div className="in faq"><h2>{t('l_faq')}</h2>
       <div>{[1, 2, 3, 4, 5].map(i => <details key={i}><summary>{t('l_q' + i)}</summary><p>{t('l_a' + i)}</p></details>)}</div></div></section>

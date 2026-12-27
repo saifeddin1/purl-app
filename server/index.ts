@@ -63,6 +63,9 @@ app.post('/api/login', (q, r) => {
 })
 app.post('/api/logout', (q, r) => { const t = cookie(q); if (t) run('DELETE FROM sessions WHERE token=?', sha(t)); r.clearCookie('purl', { path: '/' }); r.json({}) })
 
+/** What the landing page needs to know: whether prices are shown. */
+app.get('/api/site', (_q, r) => { r.set('Cache-Control', 'no-store').json({ sell: setting('sell', false) }) })
+
 // Open links: a gift before you have an account, and the phone widget.
 app.get('/api/gifts/:code', (q, r) => {
   const g = get('SELECT pattern, taker, name FROM gifts JOIN users ON users.id=sender WHERE gifts.code=?', q.params.code)
@@ -100,7 +103,7 @@ const books = (u: string) => all('SELECT books.*, members.role FROM books JOIN m
 }))
 function state(id: string) {
   const u = get('SELECT * FROM users WHERE id=?', id)!
-  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role, plus: u.plus_until, ask: u.plus_ask ? { plan: u.plus_ask, at: u.plus_asked } : null }, banner: setting('banner', ''), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
+  return { user: { id, email: u.email, name: u.name, code: u.code, widget: u.widget, role: u.role, plus: u.plus_until, ask: u.plus_ask ? { plan: u.plus_ask, at: u.plus_asked } : null }, banner: setting('banner', ''), sell: setting('sell', false), currencies: setting('currencies', DEFAULT_CURRENCIES), profile: { rev: u.rev, data: JSON.parse(u.profile) }, books: books(id) }
 }
 const mine = (q: Request) => { const b = get('SELECT books.*, members.role FROM books JOIN members ON members.book=books.id WHERE books.id=? AND user=?', q.params.id, me(q)); if (!b) throw new Fail(404, 'book'); return b }
 const plusNow = (q: Request) => hasPlus(get('SELECT plus_until FROM users WHERE id=?', me(q))!.plus_until, iso(new Date()))
@@ -113,6 +116,7 @@ app.get('/api/me', (q, r) => { r.json(state(me(q))) })
 app.post('/api/plus/ask', (q, r) => {
   const plan = q.body?.plan
   if (plan !== '' && !(PLANS as readonly string[]).includes(plan)) throw new Fail(400, 'plan')
+  if (plan && !setting('sell', false)) throw new Fail(403, 'plan')
   run('UPDATE users SET plus_ask=?, plus_asked=? WHERE id=?', plan, plan ? Date.now() : 0, me(q)); r.json({})
 })
 // Saves carry the revision they started from. A stale one gets the newest copy back, and the app replays its change on top.

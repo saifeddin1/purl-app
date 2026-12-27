@@ -37,6 +37,9 @@ ok('normal user cannot give',c('a','POST',f'/admin/users/{ida}/stitches',{'n':5}
 st,x=c('a','PUT','/profile',old);ok('an open app cannot overwrite the gift',st==409 and x['data']['spent']==-250)
 # Purl Plus: people ask, the superadmin gives it by hand
 ok('nobody has Plus at first',c('a','GET','/me')[1]['user']['plus']=='' and c('a','GET','/me')[1]['user']['ask'] is None)
+site=lambda:c('none','GET','/site')[1]['sell']
+ok('prices and upgrades start hidden',site() is False and c('a','GET','/me')[1]['sell'] is False and c('a','POST','/plus/ask',{'plan':'year'})[0]==403)
+c('s','PUT','/admin/settings',{'sell':True});ok('one switch shows them to everyone',site() is True and c('a','GET','/me')[1]['sell'] is True and c('s','GET','/admin')[1]['settings']['sell'] is True)
 ok('a bad plan is refused',c('a','POST','/plus/ask',{'plan':'gold'})[0]==400)
 c('a','POST','/plus/ask',{'plan':'year'});ok('asking is remembered',c('a','GET','/me')[1]['user']['ask']['plan']=='year' and u()['plus_ask']=='year')
 ok('normal user cannot give Plus',c('a','POST',f'/admin/users/{ida}/plus',{'until':'2099-01-01'})[0]==403)

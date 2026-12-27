@@ -6,6 +6,7 @@ import type { Currencies } from '../shared/currency'
 import { choosePicture, current, safeDays, settle, showUp, slotOf, syncDays, type Book, type Profile } from '../shared/logic'
 import { leftNow, nextPeriod } from '../shared/lasting'
 import { landed, type Sent } from '../shared/sync'
+import { hasPlus } from '../shared/plus'
 
 export interface User { id: string; email: string; name: string; code: string; widget: string | null; role: string; plus: string; ask: { plan: string; at: number } | null }
 export interface BookInfo { id: string; name: string; role: string; code: string | null; people: { id: string; name: string; role: string }[] }
@@ -46,8 +47,8 @@ class Doc<T> {
   }
 }
 
-interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; banner: string; toast: { t: string; undo?: () => void; k: number } | null; play: number; feel: 'play' | 'happy' | 'sad' }
-let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], banner: '', toast: null, play: 0, feel: 'play' }
+interface State { ready: boolean; user: User | null; offline: boolean; today: string; info: BookInfo[]; banner: string; sell: boolean; toast: { t: string; undo?: () => void; k: number } | null; play: number; feel: 'play' | 'happy' | 'sad' }
+let s: State = { ready: false, user: null, offline: false, today: iso(new Date()), info: [], banner: '', sell: false, toast: null, play: 0, feel: 'play' }
 let prof: Doc<Profile>, docs: Record<string, Doc<Book>> = {}
 const subs = new Set<() => void>()
 export function set(x: Partial<State>) { s = { ...s, ...x }; subs.forEach(f => f()) }
@@ -59,21 +60,23 @@ export const book = () => docs[bookId()].data
 export const info = () => s.info.find(b => b.id === bookId())!
 /** Someone a budget is shared with logs purchases but leaves the plan to its owner. */
 export const canPlan = () => info()?.role !== 'member'
+/** Plus parts show to people who have Plus, and to everyone else only while the admin has prices and upgrades switched on. */
+export const plusShown = () => s.sell || hasPlus(me().plus, s.today)
 export const allBooks = () => Object.entries(docs).map(([id, d]) => ({ id, book: d.data }))
 export const pending = () => !!prof && (prof.queue.length > 0 || Object.values(docs).some(d => d.queue.length > 0))
 
-type Server = { user: User; banner: string; currencies: Currencies; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
+type Server = { user: User; banner: string; sell: boolean; currencies: Currencies; profile: { rev: number; data: Profile }; books: (BookInfo & { rev: number; data: Book })[] }
 export function takeBooks(list: Server['books']) {
   const next: typeof docs = {}
   for (const b of list) { const o = docs[b.id]; if (o) { o.take(b.data, b.rev); next[b.id] = o } else next[b.id] = new Doc('/books/' + b.id, b.data, b.rev) }
   docs = next; set({ info: list.map(({ id, name, role, code, people }) => ({ id, name, role, code, people })) })
 }
 export function enter(d: Server) {
-  setCurrencies(d.currencies); prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, banner: d.banner, ready: true }); tidyUp()
+  setCurrencies(d.currencies); prof = new Doc('/profile', d.profile.data, d.profile.rev); docs = {}; takeBooks(d.books); set({ user: d.user, banner: d.banner, sell: d.sell, ready: true }); tidyUp()
 }
 export async function refresh() {
-  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); setCurrencies(d.currencies); set({ user: d.user, banner: d.banner, offline: false }); tidyUp() }
-  catch (e) { const x = e as ApiError; if (x.status === 401) set({ user: null, ready: true }); else { set({ offline: true }); if (!s.ready) setTimeout(refresh, 3000) } }
+  try { const d = await api<Server>('GET', '/me'); if (!s.user) return enter(d); prof.take(d.profile.data, d.profile.rev); takeBooks(d.books); setCurrencies(d.currencies); set({ user: d.user, banner: d.banner, sell: d.sell, offline: false }); tidyUp() }
+  catch (e) { const x = e as ApiError; if (x.status === 401) { set({ user: null, ready: true }); api('GET', '/site').then(x => set({ sell: x.sell })).catch(() => {}) } else { set({ offline: true }); if (!s.ready) setTimeout(refresh, 3000) } }
 }
 export async function logout() { await api('POST', '/logout', {}).catch(() => {}); set({ user: null }); visit('/') }
 

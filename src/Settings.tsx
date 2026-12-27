@@ -1,7 +1,7 @@
 import { visit } from './route'
 import { useRef, useState } from 'react'
 import { ITEMS, current, readBackup, setPayday } from '../shared/logic'
-import { api, book, changeBook, changeProfile, info, logout, me, profile, set, toast, useApp } from './store'
+import { api, book, changeBook, changeProfile, info, logout, me, plusShown, profile, set, toast, useApp } from './store'
 import { LANGS, allCurrencies, dShort, errText, sym, t } from './i18n'
 import { CatName } from './Today'
 import { toCsv } from '../shared/csv'
@@ -35,7 +35,7 @@ export function Settings() {
   const codes = [...new Set([...allCurrencies().list.map(c => c.code), b.cur])]
   return <div className="page wide2 settings">
     <h1>{t('settings')}</h1>
-    <PlusRow />
+    {plusShown() && <PlusRow />}
     <Split even a={<section className="panel prefs">
       <div className="pref"><span>{t('themeGroup')}</span>
         <Seg label={t('themeGroup')} value={look} options={[['light', t('themeL')], ['dark', t('themeD')], ['auto', t('themeA')]]} pick={v => { setLook(v); setTheme(v) }} /></div>
@@ -53,7 +53,7 @@ export function Settings() {
       <label className="pref"><span>{t('catSounds')}</span><input id="catsound" type="checkbox" checked={sound} onChange={e => { setQuiet(!e.target.checked); setSound(e.target.checked); if (e.target.checked) meow('happy') }} /></label>
     </section>} b={<section className="panel list-rows">
       <details id="books"><summary>{t('books')}</summary><Books /></details>
-      <details id="mywools"><summary>{t('myWools')}</summary><MyWools /></details>
+      {plusShown() && <details id="mywools"><summary>{t('myWools')}</summary><MyWools /></details>}
       <details><summary>{t('theCat')}</summary><CatName key={pr.cat} /></details>
       <details><summary>{t('w_name')}</summary><button className="line" id="replay" onClick={() => { changeProfile(p => { p.tour = [] }); visit('/today') }}>{t('w_show')}</button></details>
       <details id="widget"><summary>{t('widget')}</summary><p className="soft">{t('widgetHint')}</p>{u ? <><LinkBox id="widgetlink" url={`${location.origin}/w/${u}`} /><p>{t('widgetHow')}</p><div className="row"><button className="line" onClick={() => copy(script(apiUrl))}>{t('widgetScript')}</button><button className="text" onClick={run(async () => { await api('DELETE', '/widget'); set({ user: { ...me(), widget: null } }) })}>{t('widgetOff')}</button></div></> : <button className="line" id="widgeton" onClick={run(async () => { const r = await api('POST', '/widget', {}); set({ user: { ...me(), widget: r.widget } }) })}>{t('widgetOn')}</button>}
